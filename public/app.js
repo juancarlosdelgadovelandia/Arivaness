@@ -425,6 +425,10 @@ async function borrarMov(id) {
 function bindResumen() {
   habilitarMilesEnVivo('r-deuda');
   $('r-periodo').addEventListener('change', cargarResumen);
+  $('r-general').addEventListener('change', () => {
+    $('r-ajuste-cont').classList.toggle('oculto', $('r-general').checked);
+    cargarResumen();
+  });
   $('btn-guardar-ajuste').addEventListener('click', async () => {
     try {
       await api('/ajuste', {
@@ -445,6 +449,11 @@ function bindResumen() {
 async function cargarResumen() {
   const periodo = $('r-periodo').value;
   if (!periodo) return;
+  if ($('r-general').checked) {
+    const R = await api(`/resumen-general?periodo=${periodo}`);
+    $('cascada-cont').innerHTML = renderCascada(R);
+    return;
+  }
   const [R, ajuste] = await Promise.all([
     api(`/resumen?periodo=${periodo}&sede=${encodeURIComponent(S.sede)}`),
     api(`/ajuste?periodo=${periodo}&sede=${encodeURIComponent(S.sede)}`),
@@ -461,6 +470,12 @@ function linea(txt, val, cls = '') {
 
 function renderCascada(R) {
   let h = '<div class="cascada">';
+  if (R.por_sede) {
+    h += '<div class="linea sangria" style="opacity:.75"><span>Ganancias por sede:</span><span></span></div>';
+    R.por_sede.forEach((s) => {
+      h += `<div class="linea sangria"><span>${s.sede}</span><span class="num">${cop(s.ganancias)}</span></div>`;
+    });
+  }
   h += linea('Ingresos totales', R.ingresos.total, 'fuerte');
   h += `<div class="linea sangria"><span>Dólares totales</span><span class="num">${usd(R.ingresos.usd_total)}</span></div>`;
   R.ingresos.por_plataforma.forEach((p) => { h += `<div class="linea sangria"><span>${p.nombre}</span><span class="num">${cop(p.monto)}</span></div>`; });

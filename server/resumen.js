@@ -1,7 +1,7 @@
 import express from 'express';
 import db from './db.js';
 import { requireAuth } from './auth.js';
-import { sociosActivos, subcategoriaCascadeLine, ajustePeriodo } from './catalogos.js';
+import { sociosActivos, subcategoriaCascadeLine, ajustePeriodo, listaActiva } from './catalogos.js';
 
 export const router = express.Router();
 
@@ -149,6 +149,98 @@ export function calcularResumen({ periodo = '', sede = 'Centro', desde = '', has
     },
   };
 }
+
+/**
+ * Relación general: suma la cascada de cada sede activa (equivalente al Excel
+ * general que consolida las 4 sedes). El "cruce negativos" general es la suma
+ * de los ajustes que ya se cargaron por sede, no uno nuevo.
+ */
+export function calcularResumenGeneral(periodo) {
+  const porSede = listaActiva('sede').map((sede) => ({ sede, R: calcularResumen({ periodo, sede }) }));
+
+  const sumarCampo = (ruta) => round2(porSede.reduce((a, { R }) => a + (Number(ruta(R)) || 0), 0));
+
+  const mergeNombreMonto = (listas) => {
+    const m = new Map();
+    for (const lista of listas) {
+      for (const { nombre, monto } of lista) m.set(nombre, round2((m.get(nombre) || 0) + monto));
+    }
+    return [...m.entries()].map(([nombre, monto]) => ({ nombre, monto })).sort((a, b) => b.monto - a.monto);
+  };
+
+  const ingresos_total = sumarCampo((R) => R.ingresos.total);
+  const ingresos_usd_total = sumarCampo((R) => R.ingresos.usd_total);
+  const ingresos_por_plataforma = mergeNombreMonto(porSede.map(({ R }) => R.ingresos.por_plataforma));
+
+  const nomina_modelos = sumarCampo((R) => R.nomina_modelos);
+  const nomina_personal_total = sumarCampo((R) => R.nomina_personal.total);
+  const nomina_personal_por_linea = ['monitores', 'aseo', 'obreros', 'administrativo'].map((linea) => ({
+    linea,
+    monto: round2(
+      porSede.reduce((a, { R }) => a + (R.nomina_personal.por_linea.find((x) => x.linea === linea)?.monto || 0), 0)
+    ),
+  }));
+
+  const gastos_varios_total = sumarCampo((R) => R.gastos_varios.total);
+  const gastos_varios_por_categoria = mergeNombreMonto(porSede.map(({ R }) => R.gastos_varios.por_categoria));
+
+  const multas_total = sumarCampo((R) => R.multas);
+  const cruce_negativos = sumarCampo((R) => R.cruce_negativos);
+  const ganancias_totales = sumarCampo((R) => R.ganancias_totales);
+
+  const inversion_total = sumarCampo((R) => R.inversion.total);
+  const inversion_por_categoria = mergeNombreMonto(porSede.map(({ R }) => R.inversion.por_categoria));
+
+  const socios = sociosActivos().map((s) => {
+    const partes = porSede.map(({ R }) => R.socios.find((x) => x.nombre === s.nombre)).filter(Boolean);
+    const participacion = round2(partes.reduce((a, x) => a + x.participacion, 0));
+    const retiros_socio = round2(partes.reduce((a, x) => a + x.retiros, 0));
+    const restante = round2(participacion - retiros_socio);
+    const asume_inversiones = !!s.asume_inversiones;
+    const restante_tras_inversiones = asume_inversiones ? round2(restante - inversion_total) : restante;
+    return {
+      nombre: s.nombre,
+      porcentaje: Number(s.porcentaje) || 0,
+      participacion,
+      retiros: retiros_socio,
+      restante,
+      asume_inversiones,
+      restante_tras_inversiones,
+    };
+  });
+
+  const gastos_total = round2(nomina_modelos + nomina_personal_total + gastos_varios_total);
+  const balance_neto = round2(ingresos_total - gastos_total - inversion_total + multas_total);
+
+  return {
+    periodo, sede: 'TODAS',
+    simple: { ingresos: ingresos_total, gastos: gastos_total, inversiones: inversion_total, multas: multas_total, balance_neto },
+    ingresos: { total: ingresos_total, usd_total: ingresos_usd_total, por_plataforma: ingresos_por_plataforma },
+    nomina_modelos,
+    nomina_personal: { total: nomina_personal_total, por_subcategoria: [], por_linea: nomina_personal_por_linea },
+    gastos_varios: { total: gastos_varios_total, por_categoria: gastos_varios_por_categoria },
+    multas: multas_total,
+    cruce_negativos,
+    notas: '',
+    ganancias_totales,
+    socios,
+    inversion: { total: inversion_total, por_categoria: inversion_por_categoria },
+    conteos: {
+      ingresos: porSede.reduce((a, { R }) => a + R.conteos.ingresos, 0),
+      gastos: porSede.reduce((a, { R }) => a + R.conteos.gastos, 0),
+      inversiones: porSede.reduce((a, { R }) => a + R.conteos.inversiones, 0),
+      multas: porSede.reduce((a, { R }) => a + R.conteos.multas, 0),
+      retiros: porSede.reduce((a, { R }) => a + R.conteos.retiros, 0),
+    },
+    por_sede: porSede.map(({ sede, R }) => ({ sede, ingresos: R.ingresos.total, ganancias: R.ganancias_totales })),
+  };
+}
+
+router.get('/resumen-general', requireAuth, (req, res) => {
+  const periodo = String(req.query.periodo || '');
+  if (!/^\d{4}-\d{2}$/.test(periodo)) return res.status(400).json({ error: 'Indica un periodo (YYYY-MM)' });
+  res.json(calcularResumenGeneral(periodo));
+});
 
 router.get('/resumen', requireAuth, (req, res) => {
   const periodo = String(req.query.periodo || '');

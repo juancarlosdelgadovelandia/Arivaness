@@ -176,15 +176,23 @@
             <input id="r-periodo" type="month" />
           </div>
           <div class="campo">
+            <label style="display:flex;align-items:center;gap:6px;margin-top:22px">
+              <input type="checkbox" id="r-general" style="width:auto" />
+              Relación general (las 4 sedes)
+            </label>
+          </div>
+        </div>
+        <div id="r-ajuste-cont">
+          <div class="campo">
             <label for="r-deuda">¿Cuánto nos deben?</label>
             <input id="r-deuda" type="text" inputmode="numeric" />
           </div>
+          <div class="campo">
+            <label for="r-notas">Notas del periodo</label>
+            <input id="r-notas" placeholder="Opcional" />
+          </div>
+          <button class="btn dorado chico" type="button" id="btn-guardar-ajuste">Guardar ajuste</button>
         </div>
-        <div class="campo">
-          <label for="r-notas">Notas del periodo</label>
-          <input id="r-notas" placeholder="Opcional" />
-        </div>
-        <button class="btn dorado chico" type="button" id="btn-guardar-ajuste">Guardar ajuste</button>
         <div id="cascada-cont" style="margin-top:16px"></div>
       </section>
 
