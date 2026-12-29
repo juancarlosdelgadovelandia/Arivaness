@@ -9,6 +9,17 @@ const usd = (n) => 'US$ ' + nfUSD.format(Number(n) || 0);
 const hoy = () => new Date().toISOString().slice(0, 10);
 const mesActual = () => new Date().toISOString().slice(0, 7);
 
+// Formatea con puntos de miles mientras se escribe (inputs de monto en COP).
+function habilitarMilesEnVivo(id) {
+  $(id).addEventListener('input', () => {
+    const el = $(id);
+    const raw = el.value.replace(/\D/g, '');
+    el.value = raw ? nfCOP.format(Number(raw)) : '';
+  });
+}
+const leerMonto = (id) => Number(String($(id).value).replace(/\D/g, '')) || 0;
+const fijarMonto = (id, valor) => { $(id).value = valor ? nfCOP.format(Math.round(Number(valor))) : ''; };
+
 async function api(path, opts = {}) {
   const res = await fetch('/api' + path, {
     headers: { 'Content-Type': 'application/json' },
@@ -156,6 +167,7 @@ function configurarRegistrar() {
   $('m-categoria-inversion').innerHTML = opcionesHtml(o.categoria_inversion);
   $('m-subcategoria').innerHTML = opcionesHtml(o.subcategoria_nomina);
   $('m-socio').innerHTML = opcionesHtml(o.socios.map((s) => s.nombre));
+  habilitarMilesEnVivo('m-cop');
 
   $('seg-tipo').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-tipo]');
@@ -233,7 +245,7 @@ function payloadMovimiento() {
     return { ...base, categoria: $('m-plataforma').value, monto_usd: Number($('m-usd').value), trm: Number($('m-trm').value) };
   }
   if (t === 'gasto') {
-    return { ...base, categoria: $('m-categoria-gasto').value, subcategoria: '', monto_cop: Number($('m-cop').value) };
+    return { ...base, categoria: $('m-categoria-gasto').value, subcategoria: '', monto_cop: leerMonto('m-cop') };
   }
   if (t === 'nomina') {
     return {
@@ -241,12 +253,12 @@ function payloadMovimiento() {
       tipo: 'gasto',
       categoria: S.nominaSub,
       subcategoria: S.nominaSub === 'Nómina Personal' ? $('m-subcategoria').value : '',
-      monto_cop: Number($('m-cop').value),
+      monto_cop: leerMonto('m-cop'),
     };
   }
-  if (t === 'inversion') return { ...base, categoria: $('m-categoria-inversion').value, monto_cop: Number($('m-cop').value) };
-  if (t === 'multa') return { ...base, categoria: 'Multa', monto_cop: Number($('m-cop').value) };
-  if (t === 'retiro_socio') return { ...base, socio: $('m-socio').value, monto_cop: Number($('m-cop').value) };
+  if (t === 'inversion') return { ...base, categoria: $('m-categoria-inversion').value, monto_cop: leerMonto('m-cop') };
+  if (t === 'multa') return { ...base, categoria: 'Multa', monto_cop: leerMonto('m-cop') };
+  if (t === 'retiro_socio') return { ...base, socio: $('m-socio').value, monto_cop: leerMonto('m-cop') };
 }
 
 async function guardarMovimiento(e) {
@@ -301,7 +313,7 @@ function editarMovimiento(m) {
     document.querySelectorAll('#seg-nomina-sub button').forEach((x) => x.classList.toggle('activo', x.dataset.nomina === m.categoria));
     $('c-subcategoria').classList.toggle('oculto', m.categoria !== 'Nómina Personal');
     $('m-subcategoria').value = m.subcategoria || '';
-    $('m-cop').value = m.monto_cop;
+    fijarMonto('m-cop', m.monto_cop);
   } else if (m.tipo === 'ingreso') {
     $('m-plataforma').value = m.categoria;
     $('m-usd').value = m.monto_usd;
@@ -310,13 +322,13 @@ function editarMovimiento(m) {
     calcularCOP();
   } else if (m.tipo === 'gasto') {
     $('m-categoria-gasto').value = m.categoria;
-    $('m-cop').value = m.monto_cop;
+    fijarMonto('m-cop', m.monto_cop);
   } else if (m.tipo === 'inversion') {
     $('m-categoria-inversion').value = m.categoria;
-    $('m-cop').value = m.monto_cop;
+    fijarMonto('m-cop', m.monto_cop);
   } else {
     if (m.tipo === 'retiro_socio') $('m-socio').value = m.socio;
-    $('m-cop').value = m.monto_cop;
+    fijarMonto('m-cop', m.monto_cop);
   }
   $('btn-guardar-mov').textContent = 'Actualizar movimiento';
   $('btn-cancelar-edicion').classList.remove('oculto');
@@ -411,6 +423,7 @@ async function borrarMov(id) {
 
 /* ============================ RESUMEN ============================ */
 function bindResumen() {
+  habilitarMilesEnVivo('r-cruce');
   $('r-periodo').addEventListener('change', cargarResumen);
   $('btn-guardar-ajuste').addEventListener('click', async () => {
     try {
@@ -419,7 +432,7 @@ function bindResumen() {
         body: {
           periodo: $('r-periodo').value,
           sede: S.sede,
-          cruce_negativos: Number($('r-cruce').value) || 0,
+          cruce_negativos: leerMonto('r-cruce'),
           notas: $('r-notas').value,
         },
       });
@@ -436,7 +449,7 @@ async function cargarResumen() {
     api(`/resumen?periodo=${periodo}&sede=${encodeURIComponent(S.sede)}`),
     api(`/ajuste?periodo=${periodo}&sede=${encodeURIComponent(S.sede)}`),
   ]);
-  $('r-cruce').value = ajuste.cruce_negativos || 0;
+  fijarMonto('r-cruce', ajuste.cruce_negativos);
   $('r-notas').value = ajuste.notas || '';
   $('cascada-cont').innerHTML = renderCascada(R);
 }
