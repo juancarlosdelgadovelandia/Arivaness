@@ -276,6 +276,7 @@ async function guardarMovimiento(e) {
     resetForm();
   } catch (err) {
     $('mov-error').textContent = err.message;
+    toast(err.message, 'error');
   }
 }
 
