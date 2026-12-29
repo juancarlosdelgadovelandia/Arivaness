@@ -72,10 +72,16 @@ async function onLogin(e) {
   }
 }
 
+const MODO_TABS = {
+  semanal: ['registrar', 'caja'],
+  mensual: ['movimientos', 'resumen', 'exportar'],
+  config: ['config'],
+};
+
 async function entrarApp() {
   $('login').classList.add('oculto');
-  $('app').classList.remove('oculto');
   if (S.me.rol !== 'dueño') $('tab-config').classList.add('oculto');
+  else $('modo-config').classList.remove('oculto');
 
   S.opciones = await api('/opciones');
 
@@ -110,7 +116,28 @@ async function entrarApp() {
   bindCaja();
   bindExportar();
 
-  cambiarVista('registrar');
+  document.querySelectorAll('.modo-card').forEach((b) => b.addEventListener('click', () => aplicarModo(b.dataset.modo)));
+  $('btn-cambiar-modo').addEventListener('click', mostrarSelectorModo);
+
+  mostrarSelectorModo();
+}
+
+function mostrarSelectorModo() {
+  $('app').classList.add('oculto');
+  $('selector-modo').classList.remove('oculto');
+}
+
+function aplicarModo(modo) {
+  S.modo = modo;
+  const visibles = MODO_TABS[modo] || [];
+  document.querySelectorAll('nav.tabs button[data-vista]').forEach((b) => {
+    const permitido = visibles.includes(b.dataset.vista) && !(b.dataset.vista === 'config' && S.me.rol !== 'dueño');
+    b.classList.toggle('oculto', !permitido);
+  });
+  $('selector-modo').classList.add('oculto');
+  $('app').classList.remove('oculto');
+  const porDefecto = modo === 'mensual' ? 'resumen' : modo === 'config' ? 'config' : 'registrar';
+  cambiarVista(porDefecto);
 }
 
 function cambiarVista(v) {

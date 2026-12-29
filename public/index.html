@@ -30,12 +30,30 @@
     </form>
   </div>
 
+  <!-- SELECTOR DE MODO -->
+  <div id="selector-modo" class="oculto">
+    <div class="marca">ARIVANESS</div>
+    <div class="sub">¿Qué vas a hacer?</div>
+    <div class="modo-opciones">
+      <button class="btn primario modo-card" type="button" data-modo="semanal">
+        <span class="modo-emoji">📅</span><span>Reporte semanal (caja)</span>
+      </button>
+      <button class="btn primario modo-card" type="button" data-modo="mensual">
+        <span class="modo-emoji">📊</span><span>Cierre de mes</span>
+      </button>
+      <button class="btn contorno modo-card oculto" type="button" data-modo="config" id="modo-config">
+        <span class="modo-emoji">⚙</span><span>Configuración</span>
+      </button>
+    </div>
+  </div>
+
   <!-- APP -->
   <div id="app" class="oculto">
     <header class="app">
       <span class="marca">ARIVANESS</span>
       <div class="usuario">
         <select id="sede-actual" title="Sede"></select>
+        <button id="btn-cambiar-modo" title="Cambiar de modo">↩ Modo</button>
         <button id="btn-menu" title="Cuenta">⋯</button>
       </div>
     </header>
@@ -53,6 +71,7 @@
       <!-- REGISTRAR -->
       <section class="vista activo" id="vista-registrar">
         <h2 class="titulo">Registrar movimiento</h2>
+        <p class="pista">Todo lo que registres aquí queda incluido automáticamente en el Cierre de mes — no hay que anotarlo dos veces.</p>
         <div class="segment" id="seg-tipo">
           <button data-tipo="ingreso" class="activo">Ingreso</button>
           <button data-tipo="gasto">Gasto</button>
