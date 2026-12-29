@@ -20,11 +20,16 @@ const q = {
       porcentaje = @porcentaje, asume_inversiones = @asume_inversiones, orden = @orden, activo = @activo
   `),
   socioDel: db.prepare(`DELETE FROM socios WHERE id = ?`),
-  ajuste: db.prepare(`SELECT cruce_negativos, notas FROM ajustes_periodo WHERE periodo = ? AND sede = ?`),
+  ajuste: db.prepare(`SELECT cruce_negativos, deuda, notas FROM ajustes_periodo WHERE periodo = ? AND sede = ?`),
   ajusteUpsert: db.prepare(`
-    INSERT INTO ajustes_periodo (periodo, sede, cruce_negativos, notas)
-    VALUES (@periodo, @sede, @cruce_negativos, @notas)
-    ON CONFLICT(periodo, sede) DO UPDATE SET cruce_negativos = @cruce_negativos, notas = @notas
+    INSERT INTO ajustes_periodo (periodo, sede, deuda, notas)
+    VALUES (@periodo, @sede, @deuda, @notas)
+    ON CONFLICT(periodo, sede) DO UPDATE SET deuda = @deuda, notas = @notas
+  `),
+  ajusteDeudaAnterior: db.prepare(`
+    SELECT deuda FROM ajustes_periodo
+    WHERE sede = ? AND periodo < ? AND deuda IS NOT NULL
+    ORDER BY periodo DESC LIMIT 1
   `),
 };
 
@@ -44,7 +49,16 @@ export function subcategoriaCascadeLine(valor) {
   return row?.meta || 'monitores';
 }
 export function ajustePeriodo(periodo, sede) {
-  return q.ajuste.get(periodo, sede) || { cruce_negativos: 0, notas: '' };
+  const row = q.ajuste.get(periodo, sede);
+  const notas = row?.notas || '';
+  if (row && row.deuda != null) {
+    const previa = q.ajusteDeudaAnterior.get(sede, periodo);
+    const deudaAnterior = previa?.deuda != null ? Number(previa.deuda) : 0;
+    const deuda = Number(row.deuda);
+    return { deuda, deuda_anterior: deudaAnterior, cruce_negativos: deuda - deudaAnterior, notas };
+  }
+  // Compatibilidad con ajustes antiguos cargados a mano antes de que existiera "deuda".
+  return { deuda: null, deuda_anterior: null, cruce_negativos: Number(row?.cruce_negativos) || 0, notas };
 }
 
 // --- Catálogos (listas configurables) --------------------------------------
@@ -122,10 +136,11 @@ router.put('/ajuste', requireAuth, (req, res) => {
   const periodo = String(req.body?.periodo || '');
   const sede = String(req.body?.sede || 'Centro');
   if (!/^\d{4}-\d{2}$/.test(periodo)) return res.status(400).json({ error: 'Periodo inválido (YYYY-MM)' });
+  const deuda = req.body?.deuda === '' || req.body?.deuda == null ? null : Number(req.body.deuda) || 0;
   q.ajusteUpsert.run({
     periodo,
     sede,
-    cruce_negativos: Number(req.body?.cruce_negativos) || 0,
+    deuda,
     notas: String(req.body?.notas || ''),
   });
   res.json(ajustePeriodo(periodo, sede));

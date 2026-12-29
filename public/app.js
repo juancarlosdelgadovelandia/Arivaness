@@ -20,26 +20,6 @@ function habilitarMilesEnVivo(id) {
 const leerMonto = (id) => Number(String($(id).value).replace(/\D/g, '')) || 0;
 const fijarMonto = (id, valor) => { $(id).value = valor ? nfCOP.format(Math.round(Number(valor))) : ''; };
 
-// Igual, pero admite signo negativo (p.ej. el cruce de negativos puede ser +/-).
-function habilitarMilesEnVivoConSigno(id) {
-  $(id).addEventListener('input', () => {
-    const el = $(id);
-    const negativo = el.value.trim().startsWith('-');
-    const raw = el.value.replace(/\D/g, '');
-    el.value = raw ? (negativo ? '-' : '') + nfCOP.format(Number(raw)) : (negativo ? '-' : '');
-  });
-}
-const leerMontoConSigno = (id) => {
-  const v = String($(id).value).trim();
-  const negativo = v.startsWith('-');
-  const n = Number(v.replace(/\D/g, '')) || 0;
-  return negativo ? -n : n;
-};
-const fijarMontoConSigno = (id, valor) => {
-  const n = Math.round(Number(valor) || 0);
-  $(id).value = n ? (n < 0 ? '-' : '') + nfCOP.format(Math.abs(n)) : '';
-};
-
 async function api(path, opts = {}) {
   const res = await fetch('/api' + path, {
     headers: { 'Content-Type': 'application/json' },
@@ -443,7 +423,7 @@ async function borrarMov(id) {
 
 /* ============================ RESUMEN ============================ */
 function bindResumen() {
-  habilitarMilesEnVivoConSigno('r-cruce');
+  habilitarMilesEnVivo('r-deuda');
   $('r-periodo').addEventListener('change', cargarResumen);
   $('btn-guardar-ajuste').addEventListener('click', async () => {
     try {
@@ -452,7 +432,7 @@ function bindResumen() {
         body: {
           periodo: $('r-periodo').value,
           sede: S.sede,
-          cruce_negativos: leerMontoConSigno('r-cruce'),
+          deuda: leerMonto('r-deuda'),
           notas: $('r-notas').value,
         },
       });
@@ -469,7 +449,7 @@ async function cargarResumen() {
     api(`/resumen?periodo=${periodo}&sede=${encodeURIComponent(S.sede)}`),
     api(`/ajuste?periodo=${periodo}&sede=${encodeURIComponent(S.sede)}`),
   ]);
-  fijarMontoConSigno('r-cruce', ajuste.cruce_negativos);
+  fijarMonto('r-deuda', ajuste.deuda);
   $('r-notas').value = ajuste.notas || '';
   $('cascada-cont').innerHTML = renderCascada(R);
 }

@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS ajustes_periodo (
   periodo          TEXT NOT NULL,            -- 'YYYY-MM'
   sede             TEXT NOT NULL,
   cruce_negativos  REAL NOT NULL DEFAULT 0,
+  deuda            REAL,                     -- cuánto nos deben al cierre de ese mes (NULL = no registrado)
   notas            TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (periodo, sede)
 );
@@ -97,6 +98,13 @@ CREATE TABLE IF NOT EXISTS config (
   valor  TEXT NOT NULL
 );
 `);
+
+// Las instalaciones ya desplegadas tienen ajustes_periodo sin la columna "deuda";
+// se agrega aquí porque CREATE TABLE IF NOT EXISTS no toca tablas existentes.
+const ajustesCols = db.prepare(`PRAGMA table_info(ajustes_periodo)`).all().map((c) => c.name);
+if (!ajustesCols.includes('deuda')) {
+  db.exec(`ALTER TABLE ajustes_periodo ADD COLUMN deuda REAL`);
+}
 
 // ---------------------------------------------------------------------------
 // Datos semilla (solo si las tablas están vacías)
