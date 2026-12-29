@@ -424,9 +424,13 @@ async function borrarMov(id) {
 /* ============================ RESUMEN ============================ */
 function bindResumen() {
   habilitarMilesEnVivo('r-deuda');
+  const selR = $('r-sede');
+  selR.innerHTML = S.opciones.sede.map((s) => `<option>${s}</option>`).join('')
+    + '<option value="GENERAL">General (las 4 sedes)</option>';
+  selR.value = S.sede;
   $('r-periodo').addEventListener('change', cargarResumen);
-  $('r-general').addEventListener('change', () => {
-    $('r-ajuste-cont').classList.toggle('oculto', $('r-general').checked);
+  selR.addEventListener('change', () => {
+    $('r-ajuste-cont').classList.toggle('oculto', selR.value === 'GENERAL');
     cargarResumen();
   });
   $('btn-guardar-ajuste').addEventListener('click', async () => {
@@ -435,7 +439,7 @@ function bindResumen() {
         method: 'PUT',
         body: {
           periodo: $('r-periodo').value,
-          sede: S.sede,
+          sede: $('r-sede').value,
           deuda: leerMonto('r-deuda'),
           notas: $('r-notas').value,
         },
@@ -448,15 +452,16 @@ function bindResumen() {
 
 async function cargarResumen() {
   const periodo = $('r-periodo').value;
+  const sede = $('r-sede').value;
   if (!periodo) return;
-  if ($('r-general').checked) {
+  if (sede === 'GENERAL') {
     const R = await api(`/resumen-general?periodo=${periodo}`);
     $('cascada-cont').innerHTML = renderCascada(R);
     return;
   }
   const [R, ajuste] = await Promise.all([
-    api(`/resumen?periodo=${periodo}&sede=${encodeURIComponent(S.sede)}`),
-    api(`/ajuste?periodo=${periodo}&sede=${encodeURIComponent(S.sede)}`),
+    api(`/resumen?periodo=${periodo}&sede=${encodeURIComponent(sede)}`),
+    api(`/ajuste?periodo=${periodo}&sede=${encodeURIComponent(sede)}`),
   ]);
   fijarMonto('r-deuda', ajuste.deuda);
   $('r-notas').value = ajuste.notas || '';
