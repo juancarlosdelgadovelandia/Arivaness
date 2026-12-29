@@ -62,7 +62,7 @@ export function normalizarMovimiento(body) {
     subcategoria = '';
     socio = '';
   } else if (tipo === 'gasto') {
-    if (!valorValido('categoria_gasto', categoria)) return { error: 'Categoría de gasto inválida' };
+    if (categoria && !valorValido('categoria_gasto', categoria)) return { error: 'Categoría de gasto inválida' };
     if (categoria === 'Nómina Personal') {
       if (!subcategoria) return { error: 'La Nómina Personal necesita una subcategoría (Monitores, Aseo, Obreros…)' };
       if (!valorValido('subcategoria_nomina', subcategoria)) return { error: 'Subcategoría de nómina inválida' };
