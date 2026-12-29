@@ -261,6 +261,7 @@ button.btn:disabled { opacity: 0.5; cursor: default; }
 .mov.inversion { border-left-color: var(--dorado); }
 .mov.multa { border-left-color: #7a5c9e; }
 .mov.retiro_socio { border-left-color: #566b8a; }
+.mov.nomina { border-left-color: #3a7a6a; }
 .mov .cab { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .mov .fecha { font-size: 11px; color: var(--texto-suave); }
 .mov .monto { font-weight: 700; color: var(--vino); white-space: nowrap; }

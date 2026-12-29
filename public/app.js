@@ -38,6 +38,7 @@ const S = {
   sede: 'Centro',
   trmManualEditada: false,
   tipoActual: 'ingreso',
+  nominaSub: 'Nómina Modelos',
   editando: null,
 };
 
@@ -149,7 +150,9 @@ function opcionesHtml(arr) {
 function configurarRegistrar() {
   const o = S.opciones;
   $('m-plataforma').innerHTML = opcionesHtml(o.plataforma_ingreso);
-  $('m-categoria-gasto').innerHTML = opcionesHtml(o.categoria_gasto);
+  $('m-categoria-gasto').innerHTML = opcionesHtml(
+    o.categoria_gasto.filter((c) => c !== 'Nómina Modelos' && c !== 'Nómina Personal')
+  );
   $('m-categoria-inversion').innerHTML = opcionesHtml(o.categoria_inversion);
   $('m-subcategoria').innerHTML = opcionesHtml(o.subcategoria_nomina);
   $('m-socio').innerHTML = opcionesHtml(o.socios.map((s) => s.nombre));
@@ -162,9 +165,12 @@ function configurarRegistrar() {
     pintarCamposTipo();
   });
 
-  $('m-categoria-gasto').addEventListener('change', () => {
-    const esNomina = $('m-categoria-gasto').value === 'Nómina Personal';
-    $('c-subcategoria').classList.toggle('oculto', !esNomina);
+  $('seg-nomina-sub').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-nomina]');
+    if (!b) return;
+    document.querySelectorAll('#seg-nomina-sub button').forEach((x) => x.classList.toggle('activo', x === b));
+    S.nominaSub = b.dataset.nomina;
+    pintarCamposTipo();
   });
 
   $('m-usd').addEventListener('input', calcularCOP);
@@ -184,7 +190,8 @@ function pintarCamposTipo() {
   show('c-categoria-gasto', t === 'gasto');
   show('c-categoria-inversion', t === 'inversion');
   show('c-socio', t === 'retiro_socio');
-  show('c-subcategoria', t === 'gasto' && $('m-categoria-gasto').value === 'Nómina Personal');
+  show('c-nomina-sub', t === 'nomina');
+  show('c-subcategoria', t === 'nomina' && S.nominaSub === 'Nómina Personal');
   show('bloque-ingreso', t === 'ingreso');
   show('bloque-cop', t !== 'ingreso');
   if (t === 'ingreso') cargarTRM();
@@ -226,10 +233,14 @@ function payloadMovimiento() {
     return { ...base, categoria: $('m-plataforma').value, monto_usd: Number($('m-usd').value), trm: Number($('m-trm').value) };
   }
   if (t === 'gasto') {
+    return { ...base, categoria: $('m-categoria-gasto').value, subcategoria: '', monto_cop: Number($('m-cop').value) };
+  }
+  if (t === 'nomina') {
     return {
       ...base,
-      categoria: $('m-categoria-gasto').value,
-      subcategoria: $('m-categoria-gasto').value === 'Nómina Personal' ? $('m-subcategoria').value : '',
+      tipo: 'gasto',
+      categoria: S.nominaSub,
+      subcategoria: S.nominaSub === 'Nómina Personal' ? $('m-subcategoria').value : '',
       monto_cop: Number($('m-cop').value),
     };
   }
@@ -269,6 +280,8 @@ function resetForm() {
   $('m-categoria-inversion').value = '';
   $('m-socio').value = '';
   $('m-fecha').value = hoy();
+  S.nominaSub = 'Nómina Modelos';
+  document.querySelectorAll('#seg-nomina-sub button').forEach((x) => x.classList.toggle('activo', x.dataset.nomina === 'Nómina Modelos'));
   $('btn-guardar-mov').textContent = 'Guardar movimiento';
   $('btn-cancelar-edicion').classList.add('oculto');
   $('mov-error').textContent = '';
@@ -277,12 +290,19 @@ function resetForm() {
 
 function editarMovimiento(m) {
   S.editando = m.id;
-  S.tipoActual = m.tipo;
-  document.querySelectorAll('#seg-tipo button').forEach((x) => x.classList.toggle('activo', x.dataset.tipo === m.tipo));
+  const esNomina = m.tipo === 'gasto' && (m.categoria === 'Nómina Modelos' || m.categoria === 'Nómina Personal');
+  S.tipoActual = esNomina ? 'nomina' : m.tipo;
+  document.querySelectorAll('#seg-tipo button').forEach((x) => x.classList.toggle('activo', x.dataset.tipo === S.tipoActual));
   $('m-fecha').value = m.fecha;
   $('m-desc').value = m.descripcion || '';
   pintarCamposTipo();
-  if (m.tipo === 'ingreso') {
+  if (esNomina) {
+    S.nominaSub = m.categoria;
+    document.querySelectorAll('#seg-nomina-sub button').forEach((x) => x.classList.toggle('activo', x.dataset.nomina === m.categoria));
+    $('c-subcategoria').classList.toggle('oculto', m.categoria !== 'Nómina Personal');
+    $('m-subcategoria').value = m.subcategoria || '';
+    $('m-cop').value = m.monto_cop;
+  } else if (m.tipo === 'ingreso') {
     $('m-plataforma').value = m.categoria;
     $('m-usd').value = m.monto_usd;
     $('m-trm').value = m.trm;
@@ -290,8 +310,6 @@ function editarMovimiento(m) {
     calcularCOP();
   } else if (m.tipo === 'gasto') {
     $('m-categoria-gasto').value = m.categoria;
-    $('c-subcategoria').classList.toggle('oculto', m.categoria !== 'Nómina Personal');
-    $('m-subcategoria').value = m.subcategoria || '';
     $('m-cop').value = m.monto_cop;
   } else if (m.tipo === 'inversion') {
     $('m-categoria-inversion').value = m.categoria;
@@ -359,17 +377,19 @@ function tarjeta(clase, etq, val, extra) {
 const TIPO_ETQ = { ingreso: 'Ingreso', gasto: 'Gasto', inversion: 'Inversión', multa: 'Multa', retiro_socio: 'Retiro socio' };
 
 function filaMov(m) {
+  const esNomina = m.tipo === 'gasto' && (m.categoria === 'Nómina Modelos' || m.categoria === 'Nómina Personal');
+  const etqTipo = esNomina ? 'Nómina' : TIPO_ETQ[m.tipo];
   const detalle = m.tipo === 'ingreso'
     ? `${usd(m.monto_usd)} × TRM ${nfCOP.format(m.trm)}`
     : m.tipo === 'retiro_socio' ? `Socio: ${m.socio}` : 'Efectivo';
   const cat = m.categoria && m.categoria !== TIPO_ETQ[m.tipo] ? m.categoria : '';
   const sub = [cat, m.subcategoria].filter(Boolean).join(' · ');
-  return `<div class="mov ${m.tipo}">
+  return `<div class="mov ${esNomina ? 'nomina' : m.tipo}">
     <div class="cab">
       <span class="fecha">${m.fecha}</span>
       <span class="monto">${cop(m.monto_cop)}</span>
     </div>
-    <div><span class="badge">${TIPO_ETQ[m.tipo]}</span> ${sub ? `<span class="badge">${sub}</span>` : ''}</div>
+    <div><span class="badge">${etqTipo}</span> ${sub ? `<span class="badge">${sub}</span>` : ''}</div>
     ${m.descripcion ? `<div class="desc">${escapar(m.descripcion)}</div>` : ''}
     <div class="meta">${detalle}</div>
     <div class="acciones">

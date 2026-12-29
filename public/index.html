@@ -55,6 +55,7 @@
         <div class="segment" id="seg-tipo">
           <button data-tipo="ingreso" class="activo">Ingreso</button>
           <button data-tipo="gasto">Gasto</button>
+          <button data-tipo="nomina">Nómina</button>
           <button data-tipo="inversion">Inversión</button>
           <button data-tipo="multa">Multa</button>
           <button data-tipo="retiro_socio">Retiro socio</button>
@@ -77,6 +78,13 @@
             <div class="campo oculto" id="c-categoria-inversion">
               <label for="m-categoria-inversion">Categoría</label>
               <select id="m-categoria-inversion"></select>
+            </div>
+            <div class="campo oculto" id="c-nomina-sub">
+              <label>Nómina de</label>
+              <div class="segment" id="seg-nomina-sub">
+                <button type="button" data-nomina="Nómina Modelos" class="activo">Modelos</button>
+                <button type="button" data-nomina="Nómina Personal">Personal</button>
+              </div>
             </div>
             <div class="campo oculto" id="c-socio">
               <label for="m-socio">Socio</label>
