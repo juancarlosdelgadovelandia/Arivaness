@@ -477,7 +477,7 @@ function linea(txt, val, cls = '') {
 // general). `signo` ajusta el signo de cada fila del desglose para que cuadre
 // con el signo del valor mostrado en la línea principal (p.ej. gastos en −).
 function lineaExpandible(etiqueta, valorMostrado, detalle, cls = '', signo = 1) {
-  if (!detalle || detalle.length <= 1) return linea(etiqueta, valorMostrado, cls);
+  if (!detalle || !detalle.length) return linea(etiqueta, valorMostrado, cls);
   const neg = Number(valorMostrado) < 0 ? ' negativo' : '';
   const filas = detalle.map((d) => {
     const v = signo * d.monto;
