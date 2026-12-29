@@ -117,6 +117,26 @@ CREATE TABLE IF NOT EXISTS cierres_semanales (
   UNIQUE (sede, fecha_inicio)
 );
 CREATE INDEX IF NOT EXISTS idx_cierre_sede ON cierres_semanales(sede);
+
+CREATE TABLE IF NOT EXISTS reportes_caja (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  sede            TEXT NOT NULL,
+  fecha_desde     TEXT NOT NULL,              -- día siguiente al reporte anterior
+  fecha_hasta     TEXT NOT NULL,              -- normalmente hoy (lunes/miércoles/viernes)
+  caja_inicial    REAL NOT NULL,
+  ingresos        REAL NOT NULL,
+  nomina_modelos  REAL NOT NULL,
+  nomina_personal REAL NOT NULL,
+  gastos_varios   REAL NOT NULL,
+  gastos_total    REAL NOT NULL,
+  inversion       REAL NOT NULL,
+  retiros_total   REAL NOT NULL,
+  retiros_json    TEXT NOT NULL DEFAULT '[]',
+  caja_final      REAL NOT NULL,
+  creado_por      INTEGER REFERENCES usuarios(id),
+  creado_en       TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_reporte_sede ON reportes_caja(sede);
 `);
 
 // ---------------------------------------------------------------------------

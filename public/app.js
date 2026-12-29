@@ -472,6 +472,7 @@ function addDiasISO(fechaStr, n) {
 function bindCaja() {
   $('caja-prev').addEventListener('click', () => { S.cajaFecha = addDiasISO(S.cajaFecha, -7); cargarCaja(); });
   $('caja-next').addEventListener('click', () => { S.cajaFecha = addDiasISO(S.cajaFecha, 7); cargarCaja(); });
+  $('btn-generar-reporte').addEventListener('click', generarReporte);
 }
 
 async function cargarCaja() {
@@ -482,11 +483,12 @@ async function cargarCaja() {
   $('caja-cont').innerHTML = renderCaja(s) + `
     <div class="fila" style="margin-top:12px;gap:8px">
       ${s.cerrada ? '' : '<button class="btn primario chico" id="btn-cerrar-semana">Cerrar esta semana</button>'}
-      <button class="btn dorado chico" id="btn-copiar-reporte">Copiar reporte WhatsApp</button>
+      <button class="btn dorado chico" id="btn-copiar-reporte">Copiar resumen completo de la semana</button>
     </div>`;
-  $('btn-copiar-reporte').addEventListener('click', () => copiarReporte(s));
+  $('btn-copiar-reporte').addEventListener('click', () => copiarTexto(textoReporteCaja(s, s.fecha_inicio, s.fecha_fin, 'Semana')));
   if (!s.cerrada) $('btn-cerrar-semana').addEventListener('click', () => cerrarSemana(s));
   cargarHistorialCaja();
+  cargarReportes();
 }
 
 function renderCaja(s) {
@@ -512,10 +514,10 @@ async function cerrarSemana(s) {
   } catch (e) { toast(e.message, 'error'); }
 }
 
-function textoReporteCaja(s) {
+function textoReporteCaja(s, desde, hasta, etiqueta) {
   const L = [
     `📊 Reporte de caja — Arivaness (${s.sede})`,
-    `Semana: ${s.fecha_inicio} al ${s.fecha_fin}`,
+    `${etiqueta}: ${desde} al ${hasta}`,
     '',
     `💰 Caja inicial: ${cop(s.caja_inicial)}`,
     '',
@@ -530,8 +532,7 @@ function textoReporteCaja(s) {
   return L.join('\n');
 }
 
-async function copiarReporte(s) {
-  const txt = textoReporteCaja(s);
+async function copiarTexto(txt) {
   try {
     await navigator.clipboard.writeText(txt);
     toast('Reporte copiado — pégalo en WhatsApp');
@@ -548,6 +549,38 @@ async function cargarHistorialCaja() {
         <div class="meta">Ingresos ${cop(r.ingresos)} · Gastos ${cop(r.gastos_total)} · Inversión ${cop(r.inversion)} · Retiros ${cop(r.retiros_total)}</div>
       </div>`).join('')
     : '<div class="vacio">Aún no hay semanas cerradas.</div>';
+}
+
+async function generarReporte() {
+  try {
+    await api('/caja/reportes', { method: 'POST', body: { sede: S.sede, hasta: hoy() } });
+    toast('Reporte generado');
+    cargarReportes();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function cargarReportes() {
+  const rows = await api('/caja/reportes?sede=' + encodeURIComponent(S.sede));
+  $('reportes-historial').innerHTML = rows.length
+    ? rows.map((r) => `<div class="mov">
+        <div class="cab"><span class="fecha">${r.fecha_desde} → ${r.fecha_hasta}</span><span class="monto">${cop(r.caja_final)}</span></div>
+        <div class="meta">Ingresos ${cop(r.ingresos)} · Gastos ${cop(r.gastos_total)} · Inversión ${cop(r.inversion)} · Retiros ${cop(r.retiros_total)}</div>
+        <div class="acciones">
+          <button class="btn contorno chico" data-copiar-reporte="${r.id}">Copiar</button>
+          ${S.me.rol === 'dueño' ? `<button class="btn peligro chico" data-borrar-reporte="${r.id}">Eliminar</button>` : ''}
+        </div>
+      </div>`).join('')
+    : '<div class="vacio">Aún no has generado ningún reporte.</div>';
+
+  $('reportes-historial').querySelectorAll('[data-copiar-reporte]').forEach((b) => b.addEventListener('click', () => {
+    const r = rows.find((x) => x.id === +b.dataset.copiarReporte);
+    copiarTexto(textoReporteCaja(r, r.fecha_desde, r.fecha_hasta, 'Periodo'));
+  }));
+  $('reportes-historial').querySelectorAll('[data-borrar-reporte]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('¿Eliminar este reporte? No se puede deshacer.')) return;
+    try { await api('/caja/reportes/' + b.dataset.borrarReporte, { method: 'DELETE' }); toast('Reporte eliminado'); cargarReportes(); }
+    catch (e) { toast(e.message, 'error'); }
+  }));
 }
 
 /* ============================ EXPORTAR ============================ */

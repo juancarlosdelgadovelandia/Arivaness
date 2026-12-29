@@ -48,33 +48,60 @@ const q = {
        @gastos_varios, @gastos_total, @inversion, @retiros_total, @retiros_json, @caja_final, @creado_por)
   `),
   borrar: db.prepare(`DELETE FROM cierres_semanales WHERE id = ?`),
-};
 
-function cajaInicialPara(sede, fechaInicio) {
-  const row = q.previa.get(sede, fechaInicio);
-  return row ? round2(row.caja_final) : 0;
-}
+  reportePrevio: db.prepare(
+    `SELECT caja_final, fecha_hasta FROM reportes_caja WHERE sede = ? AND fecha_hasta < ? ORDER BY fecha_hasta DESC LIMIT 1`
+  ),
+  ultimoReporte: db.prepare(
+    `SELECT * FROM reportes_caja WHERE sede = ? ORDER BY fecha_hasta DESC LIMIT 1`
+  ),
+  reportesHistorial: db.prepare(`SELECT * FROM reportes_caja WHERE sede = ? ORDER BY fecha_hasta DESC`),
+  reportePorId: db.prepare(`SELECT * FROM reportes_caja WHERE id = ?`),
+  insertarReporte: db.prepare(`
+    INSERT INTO reportes_caja
+      (sede, fecha_desde, fecha_hasta, caja_inicial, ingresos, nomina_modelos, nomina_personal,
+       gastos_varios, gastos_total, inversion, retiros_total, retiros_json, caja_final, creado_por)
+    VALUES
+      (@sede, @fecha_desde, @fecha_hasta, @caja_inicial, @ingresos, @nomina_modelos, @nomina_personal,
+       @gastos_varios, @gastos_total, @inversion, @retiros_total, @retiros_json, @caja_final, @creado_por)
+  `),
+  borrarReporte: db.prepare(`DELETE FROM reportes_caja WHERE id = ?`),
+};
 
 function parseRetiros(row) {
   try { return JSON.parse(row.retiros_json || '[]'); } catch { return []; }
 }
 
 /**
- * Calcula (sin guardar) el estado de la caja para una semana lunes-domingo.
+ * El saldo de caja más reciente conocido antes de `fecha`, mirando tanto los
+ * cierres semanales como los reportes sueltos (lo que haya pasado último).
  */
-function calcularSemana({ sede, fechaInicio, fechaFin, cajaInicialOverride }) {
-  const R = calcularResumen({ desde: fechaInicio, hasta: fechaFin, sede });
+function ultimoSaldoAntesDe(sede, fecha) {
+  const r1 = q.previa.get(sede, fecha);
+  const r2 = q.reportePrevio.get(sede, fecha);
+  const candidatos = [];
+  if (r1) candidatos.push({ hasta: r1.fecha_fin, caja_final: r1.caja_final });
+  if (r2) candidatos.push({ hasta: r2.fecha_hasta, caja_final: r2.caja_final });
+  if (!candidatos.length) return 0;
+  candidatos.sort((a, b) => (a.hasta < b.hasta ? 1 : -1));
+  return round2(candidatos[0].caja_final);
+}
+
+/**
+ * Calcula (sin guardar) el movimiento de caja entre dos fechas, con la caja
+ * inicial heredada del último cierre o reporte anterior (o 0 si no hay ninguno).
+ */
+function calcularPeriodo({ sede, desde, hasta, cajaInicialOverride }) {
+  const R = calcularResumen({ desde, hasta, sede });
   const caja_inicial = cajaInicialOverride != null
     ? round2(cajaInicialOverride)
-    : cajaInicialPara(sede, fechaInicio);
+    : ultimoSaldoAntesDe(sede, desde);
   const gastos_total = R.simple.gastos;
   const retiros = R.socios.map((s) => ({ nombre: s.nombre, monto: s.retiros }));
   const retiros_total = round2(retiros.reduce((a, r) => a + r.monto, 0));
   const caja_final = round2(caja_inicial + R.ingresos.total - gastos_total - R.inversion.total - retiros_total);
   return {
     sede,
-    fecha_inicio: fechaInicio,
-    fecha_fin: fechaFin,
     caja_inicial,
     ingresos: R.ingresos.total,
     nomina_modelos: R.nomina_modelos,
@@ -86,6 +113,11 @@ function calcularSemana({ sede, fechaInicio, fechaFin, cajaInicialOverride }) {
     retiros,
     caja_final,
   };
+}
+
+function calcularSemana({ sede, fechaInicio, fechaFin, cajaInicialOverride }) {
+  const p = calcularPeriodo({ sede, desde: fechaInicio, hasta: fechaFin, cajaInicialOverride });
+  return { ...p, fecha_inicio: fechaInicio, fecha_fin: fechaFin };
 }
 
 /* --------------------------------- rutas --------------------------------- */
@@ -110,6 +142,53 @@ router.get('/caja/historial', requireAuth, (req, res) => {
   const sede = String(req.query.sede || 'Centro');
   const rows = q.historial.all(sede).map((r) => ({ ...r, retiros: parseRetiros(r), cerrada: true }));
   res.json(rows);
+});
+
+// Historial de reportes (los de lunes/miércoles/viernes, desde el último).
+router.get('/caja/reportes', requireAuth, (req, res) => {
+  const sede = String(req.query.sede || 'Centro');
+  const rows = q.reportesHistorial.all(sede).map((r) => ({ ...r, retiros: parseRetiros(r) }));
+  res.json(rows);
+});
+
+// Genera (y congela) un reporte desde el último reporte/cierre hasta `hasta` (por defecto hoy).
+router.post('/caja/reportes', requireAuth, (req, res) => {
+  const sede = String(req.body?.sede || 'Centro');
+  const hasta = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body?.hasta || '')) ? req.body.hasta : toISO(new Date());
+
+  const ultimo = q.ultimoReporte.get(sede);
+  const desde = ultimo ? addDays(ultimo.fecha_hasta, 1) : lunesDeSemana(hasta);
+
+  if (desde > hasta) {
+    return res.status(409).json({ error: 'Ya existe un reporte hasta esa fecha' });
+  }
+
+  const periodo = calcularPeriodo({ sede, desde, hasta });
+
+  const info = q.insertarReporte.run({
+    sede,
+    fecha_desde: desde,
+    fecha_hasta: hasta,
+    caja_inicial: periodo.caja_inicial,
+    ingresos: periodo.ingresos,
+    nomina_modelos: periodo.nomina_modelos,
+    nomina_personal: periodo.nomina_personal,
+    gastos_varios: periodo.gastos_varios,
+    gastos_total: periodo.gastos_total,
+    inversion: periodo.inversion,
+    retiros_total: periodo.retiros_total,
+    retiros_json: JSON.stringify(periodo.retiros),
+    caja_final: periodo.caja_final,
+    creado_por: req.usuario.id,
+  });
+
+  res.json({ ...q.reportePorId.get(info.lastInsertRowid), retiros: periodo.retiros });
+});
+
+// Deshacer un reporte (solo dueño), por si hubo un error.
+router.delete('/caja/reportes/:id', requireOwner, (req, res) => {
+  q.borrarReporte.run(Number(req.params.id));
+  res.json({ ok: true });
 });
 
 // Detalle de un cierre puntual.
