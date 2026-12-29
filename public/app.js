@@ -39,7 +39,6 @@ const S = {
   trmManualEditada: false,
   tipoActual: 'ingreso',
   editando: null,
-  cajaFecha: hoy(),
 };
 
 /* ============================ arranque ============================ */
@@ -72,16 +71,10 @@ async function onLogin(e) {
   }
 }
 
-const MODO_TABS = {
-  semanal: ['registrar', 'caja'],
-  mensual: ['movimientos', 'resumen', 'exportar'],
-  config: ['config'],
-};
-
 async function entrarApp() {
   $('login').classList.add('oculto');
+  $('app').classList.remove('oculto');
   if (S.me.rol !== 'dueño') $('tab-config').classList.add('oculto');
-  else $('modo-config').classList.remove('oculto');
 
   S.opciones = await api('/opciones');
 
@@ -113,31 +106,9 @@ async function entrarApp() {
   configurarRegistrar();
   bindMovimientos();
   bindResumen();
-  bindCaja();
   bindExportar();
 
-  document.querySelectorAll('.modo-card').forEach((b) => b.addEventListener('click', () => aplicarModo(b.dataset.modo)));
-  $('btn-cambiar-modo').addEventListener('click', mostrarSelectorModo);
-
-  mostrarSelectorModo();
-}
-
-function mostrarSelectorModo() {
-  $('app').classList.add('oculto');
-  $('selector-modo').classList.remove('oculto');
-}
-
-function aplicarModo(modo) {
-  S.modo = modo;
-  const visibles = MODO_TABS[modo] || [];
-  document.querySelectorAll('nav.tabs button[data-vista]').forEach((b) => {
-    const permitido = visibles.includes(b.dataset.vista) && !(b.dataset.vista === 'config' && S.me.rol !== 'dueño');
-    b.classList.toggle('oculto', !permitido);
-  });
-  $('selector-modo').classList.add('oculto');
-  $('app').classList.remove('oculto');
-  const porDefecto = modo === 'mensual' ? 'resumen' : modo === 'config' ? 'config' : 'registrar';
-  cambiarVista(porDefecto);
+  cambiarVista('registrar');
 }
 
 function cambiarVista(v) {
@@ -145,7 +116,6 @@ function cambiarVista(v) {
   document.querySelectorAll('section.vista').forEach((s) => s.classList.toggle('activo', s.id === 'vista-' + v));
   if (v === 'movimientos') cargarMovimientos();
   if (v === 'resumen') cargarResumen();
-  if (v === 'caja') cargarCaja();
   if (v === 'config') cargarConfig();
 }
 
@@ -487,127 +457,6 @@ function renderCascada(R) {
   R.inversion.por_categoria.forEach((c) => { h += `<div class="linea sangria"><span>${c.nombre}</span><span class="num">${cop(c.monto)}</span></div>`; });
   h += '</div>';
   return h;
-}
-
-/* ============================ CAJA SEMANAL ============================ */
-function addDiasISO(fechaStr, n) {
-  const d = new Date(fechaStr + 'T00:00:00Z');
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
-function bindCaja() {
-  $('caja-prev').addEventListener('click', () => { S.cajaFecha = addDiasISO(S.cajaFecha, -7); cargarCaja(); });
-  $('caja-next').addEventListener('click', () => { S.cajaFecha = addDiasISO(S.cajaFecha, 7); cargarCaja(); });
-  $('btn-generar-reporte').addEventListener('click', generarReporte);
-}
-
-async function cargarCaja() {
-  const params = new URLSearchParams({ sede: S.sede, fecha: S.cajaFecha });
-  const s = await api('/caja/semana?' + params);
-  S.cajaActual = s;
-  $('caja-rango').textContent = `${s.fecha_inicio} → ${s.fecha_fin}` + (s.cerrada ? ' · Cerrada ✅' : ' · En curso');
-  $('caja-cont').innerHTML = renderCaja(s) + `
-    <div class="fila" style="margin-top:12px;gap:8px">
-      ${s.cerrada ? '' : '<button class="btn primario chico" id="btn-cerrar-semana">Cerrar esta semana</button>'}
-      <button class="btn dorado chico" id="btn-copiar-reporte">Copiar resumen completo de la semana</button>
-    </div>`;
-  $('btn-copiar-reporte').addEventListener('click', () => copiarTexto(textoReporteCaja(s, s.fecha_inicio, s.fecha_fin, 'Semana')));
-  if (!s.cerrada) $('btn-cerrar-semana').addEventListener('click', () => cerrarSemana(s));
-  cargarHistorialCaja();
-  cargarReportes();
-}
-
-function renderCaja(s) {
-  let h = '<div class="cascada">';
-  h += linea('Caja inicial', s.caja_inicial, 'fuerte');
-  h += linea('(+) Ingresos', s.ingresos);
-  h += linea('(−) Nómina / adelantos a modelos', -s.nomina_modelos);
-  h += linea('(−) Nómina personal', -s.nomina_personal);
-  h += linea('(−) Gastos varios', -s.gastos_varios);
-  h += linea('(−) Inversión', -s.inversion);
-  s.retiros.forEach((r) => { if (r.monto) h += linea(`(−) Retiro ${r.nombre}`, -r.monto, 'sangria'); });
-  h += linea('Caja disponible', s.caja_final, 'destacado');
-  h += '</div>';
-  return h;
-}
-
-async function cerrarSemana(s) {
-  if (!confirm(`¿Cerrar la semana ${s.fecha_inicio} al ${s.fecha_fin}? Los totales quedarán congelados.`)) return;
-  try {
-    await api('/caja/cerrar', { method: 'POST', body: { sede: S.sede, fecha: S.cajaFecha } });
-    toast('Semana cerrada');
-    cargarCaja();
-  } catch (e) { toast(e.message, 'error'); }
-}
-
-function textoReporteCaja(s, desde, hasta, etiqueta) {
-  const L = [
-    `📊 Reporte de caja — Arivaness (${s.sede})`,
-    `${etiqueta}: ${desde} al ${hasta}`,
-    '',
-    `💰 Caja inicial: ${cop(s.caja_inicial)}`,
-    '',
-    `Ingresos: +${cop(s.ingresos)}`,
-    `Nómina / adelantos a modelos: -${cop(s.nomina_modelos)}`,
-    `Nómina personal: -${cop(s.nomina_personal)}`,
-    `Otros gastos: -${cop(s.gastos_varios)}`,
-    `Inversiones: -${cop(s.inversion)}`,
-  ];
-  s.retiros.forEach((r) => { if (r.monto) L.push(`Retiro ${r.nombre}: -${cop(r.monto)}`); });
-  L.push('', `✅ Caja disponible: ${cop(s.caja_final)}`);
-  return L.join('\n');
-}
-
-async function copiarTexto(txt) {
-  try {
-    await navigator.clipboard.writeText(txt);
-    toast('Reporte copiado — pégalo en WhatsApp');
-  } catch {
-    prompt('Copia el reporte manualmente:', txt);
-  }
-}
-
-async function cargarHistorialCaja() {
-  const rows = await api('/caja/historial?sede=' + encodeURIComponent(S.sede));
-  $('caja-historial').innerHTML = rows.length
-    ? rows.map((r) => `<div class="mov">
-        <div class="cab"><span class="fecha">${r.fecha_inicio} → ${r.fecha_fin}</span><span class="monto">${cop(r.caja_final)}</span></div>
-        <div class="meta">Ingresos ${cop(r.ingresos)} · Gastos ${cop(r.gastos_total)} · Inversión ${cop(r.inversion)} · Retiros ${cop(r.retiros_total)}</div>
-      </div>`).join('')
-    : '<div class="vacio">Aún no hay semanas cerradas.</div>';
-}
-
-async function generarReporte() {
-  try {
-    await api('/caja/reportes', { method: 'POST', body: { sede: S.sede, hasta: hoy() } });
-    toast('Reporte generado');
-    cargarReportes();
-  } catch (e) { toast(e.message, 'error'); }
-}
-
-async function cargarReportes() {
-  const rows = await api('/caja/reportes?sede=' + encodeURIComponent(S.sede));
-  $('reportes-historial').innerHTML = rows.length
-    ? rows.map((r) => `<div class="mov">
-        <div class="cab"><span class="fecha">${r.fecha_desde} → ${r.fecha_hasta}</span><span class="monto">${cop(r.caja_final)}</span></div>
-        <div class="meta">Ingresos ${cop(r.ingresos)} · Gastos ${cop(r.gastos_total)} · Inversión ${cop(r.inversion)} · Retiros ${cop(r.retiros_total)}</div>
-        <div class="acciones">
-          <button class="btn contorno chico" data-copiar-reporte="${r.id}">Copiar</button>
-          ${S.me.rol === 'dueño' ? `<button class="btn peligro chico" data-borrar-reporte="${r.id}">Eliminar</button>` : ''}
-        </div>
-      </div>`).join('')
-    : '<div class="vacio">Aún no has generado ningún reporte.</div>';
-
-  $('reportes-historial').querySelectorAll('[data-copiar-reporte]').forEach((b) => b.addEventListener('click', () => {
-    const r = rows.find((x) => x.id === +b.dataset.copiarReporte);
-    copiarTexto(textoReporteCaja(r, r.fecha_desde, r.fecha_hasta, 'Periodo'));
-  }));
-  $('reportes-historial').querySelectorAll('[data-borrar-reporte]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm('¿Eliminar este reporte? No se puede deshacer.')) return;
-    try { await api('/caja/reportes/' + b.dataset.borrarReporte, { method: 'DELETE' }); toast('Reporte eliminado'); cargarReportes(); }
-    catch (e) { toast(e.message, 'error'); }
-  }));
 }
 
 /* ============================ EXPORTAR ============================ */

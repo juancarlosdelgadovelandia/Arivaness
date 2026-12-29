@@ -30,30 +30,12 @@
     </form>
   </div>
 
-  <!-- SELECTOR DE MODO -->
-  <div id="selector-modo" class="oculto">
-    <div class="marca">ARIVANESS</div>
-    <div class="sub">¿Qué vas a hacer?</div>
-    <div class="modo-opciones">
-      <button class="btn primario modo-card" type="button" data-modo="semanal">
-        <span class="modo-emoji">📅</span><span>Reporte semanal (caja)</span>
-      </button>
-      <button class="btn primario modo-card" type="button" data-modo="mensual">
-        <span class="modo-emoji">📊</span><span>Cierre de mes</span>
-      </button>
-      <button class="btn contorno modo-card oculto" type="button" data-modo="config" id="modo-config">
-        <span class="modo-emoji">⚙</span><span>Configuración</span>
-      </button>
-    </div>
-  </div>
-
   <!-- APP -->
   <div id="app" class="oculto">
     <header class="app">
       <span class="marca">ARIVANESS</span>
       <div class="usuario">
         <select id="sede-actual" title="Sede"></select>
-        <button id="btn-cambiar-modo" title="Cambiar de modo">↩ Modo</button>
         <button id="btn-menu" title="Cuenta">⋯</button>
       </div>
     </header>
@@ -62,7 +44,6 @@
       <button data-vista="registrar" class="activo">Registrar</button>
       <button data-vista="movimientos">Movimientos</button>
       <button data-vista="resumen">Resumen</button>
-      <button data-vista="caja">Caja semanal</button>
       <button data-vista="exportar">Exportar</button>
       <button data-vista="config" id="tab-config">Configuración</button>
     </nav>
@@ -71,7 +52,6 @@
       <!-- REGISTRAR -->
       <section class="vista activo" id="vista-registrar">
         <h2 class="titulo">Registrar movimiento</h2>
-        <p class="pista">Todo lo que registres aquí queda incluido automáticamente en el Cierre de mes — no hay que anotarlo dos veces.</p>
         <div class="segment" id="seg-tipo">
           <button data-tipo="ingreso" class="activo">Ingreso</button>
           <button data-tipo="gasto">Gasto</button>
@@ -198,24 +178,6 @@
         </div>
         <button class="btn dorado chico" type="button" id="btn-guardar-ajuste">Guardar ajuste</button>
         <div id="cascada-cont" style="margin-top:16px"></div>
-      </section>
-
-      <!-- CAJA SEMANAL -->
-      <section class="vista" id="vista-caja">
-        <h2 class="titulo">Caja semanal</h2>
-        <div class="fila" style="align-items:center;justify-content:space-between">
-          <button class="btn contorno chico" id="caja-prev">◀ Semana anterior</button>
-          <div id="caja-rango" style="font-weight:600;text-align:center"></div>
-          <button class="btn contorno chico" id="caja-next">Semana siguiente ▶</button>
-        </div>
-        <div id="caja-cont" style="margin-top:12px"></div>
-        <h3 class="sub">Historial de semanas cerradas</h3>
-        <div id="caja-historial"></div>
-
-        <h3 class="sub">Reportes (lunes · miércoles · viernes)</h3>
-        <p class="pista">Cada reporte cubre solo lo que pasó desde el último reporte generado, no toda la semana.</p>
-        <button class="btn primario chico" id="btn-generar-reporte">Generar reporte de hoy</button>
-        <div id="reportes-historial" style="margin-top:10px"></div>
       </section>
 
       <!-- EXPORTAR -->
