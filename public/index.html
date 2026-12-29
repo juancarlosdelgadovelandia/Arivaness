@@ -44,6 +44,7 @@
       <button data-vista="registrar" class="activo">Registrar</button>
       <button data-vista="movimientos">Movimientos</button>
       <button data-vista="resumen">Resumen</button>
+      <button data-vista="caja">Caja semanal</button>
       <button data-vista="exportar">Exportar</button>
       <button data-vista="config" id="tab-config">Configuración</button>
     </nav>
@@ -178,6 +179,19 @@
         </div>
         <button class="btn dorado chico" type="button" id="btn-guardar-ajuste">Guardar ajuste</button>
         <div id="cascada-cont" style="margin-top:16px"></div>
+      </section>
+
+      <!-- CAJA SEMANAL -->
+      <section class="vista" id="vista-caja">
+        <h2 class="titulo">Caja semanal</h2>
+        <div class="fila" style="align-items:center;justify-content:space-between">
+          <button class="btn contorno chico" id="caja-prev">◀ Semana anterior</button>
+          <div id="caja-rango" style="font-weight:600;text-align:center"></div>
+          <button class="btn contorno chico" id="caja-next">Semana siguiente ▶</button>
+        </div>
+        <div id="caja-cont" style="margin-top:12px"></div>
+        <h3 class="sub">Historial de semanas cerradas</h3>
+        <div id="caja-historial"></div>
       </section>
 
       <!-- EXPORTAR -->

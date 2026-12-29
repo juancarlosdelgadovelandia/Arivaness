@@ -13,6 +13,7 @@ import { router as catalogosRouter } from './catalogos.js';
 import { router as exportRouter } from './export.js';
 import { router as usuariosRouter } from './usuarios.js';
 import { router as importarRouter } from './importar.js';
+import { router as cajaRouter } from './caja.js';
 import { obtenerTRM, fijarTRM, precargarHoy, hoyISO } from './trm.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -63,6 +64,7 @@ app.use('/api', catalogosRouter);
 app.use('/api', exportRouter);
 app.use('/api', usuariosRouter);
 app.use('/api', importarRouter);
+app.use('/api', cajaRouter);
 
 // --- Frontend --------------------------------------------------------
 app.use(express.static(PUBLIC_DIR));
