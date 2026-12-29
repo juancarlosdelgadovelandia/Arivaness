@@ -52,7 +52,7 @@ export function calcularResumen({ periodo = '', sede = 'Centro', desde = '', has
     ...x,
     linea: subcategoriaCascadeLine(x.nombre),
   }));
-  const nomina_personal_por_linea = ['monitores', 'aseo', 'obreros'].map((linea) => ({
+  const nomina_personal_por_linea = ['monitores', 'aseo', 'obreros', 'administrativo'].map((linea) => ({
     linea,
     monto: round2(
       nomina_personal_por_subcategoria.filter((x) => x.linea === linea).reduce((a, x) => a + x.monto, 0)

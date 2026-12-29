@@ -121,12 +121,13 @@ if (catalogosVacios) {
   seedGrupo('categoria_gasto', [
     ['Nómina Modelos'], ['Nómina Personal'], ['Servicios'], ['Mantenimiento'],
   ]);
-  // meta = línea de la cascada RELACIÓN: 'monitores' | 'aseo' | 'obreros'
+  // meta = línea de la cascada RELACIÓN: 'monitores' | 'aseo' | 'obreros' | 'administrativo'
   seedGrupo('subcategoria_nomina', [
     ['Monitores', 1, 'monitores'],
     ['Psicóloga', 1, 'monitores'],
     ['Señoras de Aseo', 1, 'aseo'],
     ['Obreros', 1, 'obreros'],
+    ['Personal administrativo', 1, 'administrativo'],
   ]);
   seedGrupo('categoria_inversion', [
     ['Hardware'], ['Infraestructura'], ['Construcción'],
@@ -138,6 +139,10 @@ if (catalogosVacios) {
     ['Satelitales', 0],
   ]);
 }
+
+// Se agrega siempre (aunque la tabla ya tenga datos de antes) para que las
+// instalaciones ya sembradas también obtengan esta subcategoría nueva.
+seedCatalogo.run('subcategoria_nomina', 'Personal administrativo', 4, 1, 'administrativo');
 
 const sociosVacios = db.prepare(`SELECT COUNT(*) c FROM socios`).get().c === 0;
 if (sociosVacios) {

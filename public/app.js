@@ -453,9 +453,9 @@ function renderCascada(R) {
   R.ingresos.por_plataforma.forEach((p) => { h += `<div class="linea sangria"><span>${p.nombre}</span><span class="num">${cop(p.monto)}</span></div>`; });
 
   h += linea('(−) Nómina Modelos', -R.nomina_modelos);
+  const LINEA_ETQ = { monitores: 'Monitores', aseo: 'Señoras de Aseo', obreros: 'Obreros', administrativo: 'Personal administrativo' };
   R.nomina_personal.por_linea.forEach((l) => {
-    const nom = l.linea === 'monitores' ? 'Monitores' : l.linea === 'aseo' ? 'Señoras de Aseo' : 'Obreros';
-    h += linea(`(−) Nómina ${nom}`, -l.monto);
+    h += linea(`(−) Nómina ${LINEA_ETQ[l.linea] || l.linea}`, -l.monto);
   });
   h += linea('(−) Gastos varios', -R.gastos_varios.total);
   R.gastos_varios.por_categoria.forEach((c) => { h += `<div class="linea sangria"><span>${c.nombre}</span><span class="num">${cop(c.monto)}</span></div>`; });
@@ -512,7 +512,7 @@ async function cargarConfig() {
     for (const item of c[grupo]) {
       const metaSel = grupo === 'subcategoria_nomina'
         ? `<select data-meta title="Línea en la cascada">
-             ${['monitores', 'aseo', 'obreros'].map((x) => `<option value="${x}" ${item.meta === x ? 'selected' : ''}>${x}</option>`).join('')}
+             ${['monitores', 'aseo', 'obreros', 'administrativo'].map((x) => `<option value="${x}" ${item.meta === x ? 'selected' : ''}>${x}</option>`).join('')}
            </select>` : '';
       h += `<div class="config-item ${item.activo ? '' : 'inactivo'}">
         <input type="text" value="${escapar(item.valor)}" data-valor data-original="${escapar(item.valor)}" />
