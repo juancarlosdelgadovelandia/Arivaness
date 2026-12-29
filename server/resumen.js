@@ -160,6 +160,11 @@ export function calcularResumenGeneral(periodo) {
 
   const sumarCampo = (ruta) => round2(porSede.reduce((a, { R }) => a + (Number(ruta(R)) || 0), 0));
 
+  // Desglose "por sede" de un campo: una fila por sede (aunque sea 0), para
+  // que al hacer click en un ítem de la relación general se vea su valor en
+  // cada una de las 4 sedes.
+  const porSedeDe = (ruta) => porSede.map(({ sede, R }) => ({ nombre: sede, monto: round2(Number(ruta(R)) || 0) }));
+
   const mergeNombreMonto = (listas) => {
     const m = new Map();
     for (const lista of listas) {
@@ -171,27 +176,40 @@ export function calcularResumenGeneral(periodo) {
   const ingresos_total = sumarCampo((R) => R.ingresos.total);
   const ingresos_usd_total = sumarCampo((R) => R.ingresos.usd_total);
   const ingresos_por_plataforma = mergeNombreMonto(porSede.map(({ R }) => R.ingresos.por_plataforma));
+  const ingresos_por_sede = porSedeDe((R) => R.ingresos.total);
 
   const nomina_modelos = sumarCampo((R) => R.nomina_modelos);
+  const nomina_modelos_por_sede = porSedeDe((R) => R.nomina_modelos);
+
   const nomina_personal_total = sumarCampo((R) => R.nomina_personal.total);
+  const nomina_personal_total_por_sede = porSedeDe((R) => R.nomina_personal.total);
   const nomina_personal_por_linea = ['monitores', 'aseo', 'obreros', 'administrativo'].map((linea) => ({
     linea,
     monto: round2(
       porSede.reduce((a, { R }) => a + (R.nomina_personal.por_linea.find((x) => x.linea === linea)?.monto || 0), 0)
     ),
+    por_sede: porSedeDe((R) => R.nomina_personal.por_linea.find((x) => x.linea === linea)?.monto || 0),
   }));
 
   const gastos_varios_total = sumarCampo((R) => R.gastos_varios.total);
   const gastos_varios_por_categoria = mergeNombreMonto(porSede.map(({ R }) => R.gastos_varios.por_categoria));
+  const gastos_varios_por_sede = porSedeDe((R) => R.gastos_varios.total);
 
   const multas_total = sumarCampo((R) => R.multas);
+  const multas_por_sede = porSedeDe((R) => R.multas);
+
   const cruce_negativos = sumarCampo((R) => R.cruce_negativos);
+  const cruce_negativos_por_sede = porSedeDe((R) => R.cruce_negativos);
+
   const ganancias_totales = sumarCampo((R) => R.ganancias_totales);
+  const ganancias_totales_por_sede = porSedeDe((R) => R.ganancias_totales);
 
   const inversion_total = sumarCampo((R) => R.inversion.total);
   const inversion_por_categoria = mergeNombreMonto(porSede.map(({ R }) => R.inversion.por_categoria));
+  const inversion_por_sede = porSedeDe((R) => R.inversion.total);
 
   const socios = sociosActivos().map((s) => {
+    const deSede = (campo) => porSedeDe((R) => R.socios.find((x) => x.nombre === s.nombre)?.[campo] || 0);
     const partes = porSede.map(({ R }) => R.socios.find((x) => x.nombre === s.nombre)).filter(Boolean);
     const participacion = round2(partes.reduce((a, x) => a + x.participacion, 0));
     const retiros_socio = round2(partes.reduce((a, x) => a + x.retiros, 0));
@@ -206,6 +224,9 @@ export function calcularResumenGeneral(periodo) {
       restante,
       asume_inversiones,
       restante_tras_inversiones,
+      participacion_por_sede: deSede('participacion'),
+      retiros_por_sede: deSede('retiros'),
+      restante_tras_inversiones_por_sede: asume_inversiones ? deSede('restante_tras_inversiones') : deSede('restante'),
     };
   });
 
@@ -215,16 +236,25 @@ export function calcularResumenGeneral(periodo) {
   return {
     periodo, sede: 'TODAS',
     simple: { ingresos: ingresos_total, gastos: gastos_total, inversiones: inversion_total, multas: multas_total, balance_neto },
-    ingresos: { total: ingresos_total, usd_total: ingresos_usd_total, por_plataforma: ingresos_por_plataforma },
+    ingresos: { total: ingresos_total, usd_total: ingresos_usd_total, por_plataforma: ingresos_por_plataforma, por_sede: ingresos_por_sede },
     nomina_modelos,
-    nomina_personal: { total: nomina_personal_total, por_subcategoria: [], por_linea: nomina_personal_por_linea },
-    gastos_varios: { total: gastos_varios_total, por_categoria: gastos_varios_por_categoria },
+    nomina_modelos_por_sede,
+    nomina_personal: {
+      total: nomina_personal_total,
+      por_subcategoria: [],
+      por_linea: nomina_personal_por_linea,
+      por_sede: nomina_personal_total_por_sede,
+    },
+    gastos_varios: { total: gastos_varios_total, por_categoria: gastos_varios_por_categoria, por_sede: gastos_varios_por_sede },
     multas: multas_total,
+    multas_por_sede,
     cruce_negativos,
+    cruce_negativos_por_sede,
     notas: '',
     ganancias_totales,
+    ganancias_totales_por_sede,
     socios,
-    inversion: { total: inversion_total, por_categoria: inversion_por_categoria },
+    inversion: { total: inversion_total, por_categoria: inversion_por_categoria, por_sede: inversion_por_sede },
     conteos: {
       ingresos: porSede.reduce((a, { R }) => a + R.conteos.ingresos, 0),
       gastos: porSede.reduce((a, { R }) => a + R.conteos.gastos, 0),
@@ -232,7 +262,6 @@ export function calcularResumenGeneral(periodo) {
       multas: porSede.reduce((a, { R }) => a + R.conteos.multas, 0),
       retiros: porSede.reduce((a, { R }) => a + R.conteos.retiros, 0),
     },
-    por_sede: porSede.map(({ sede, R }) => ({ sede, ingresos: R.ingresos.total, ganancias: R.ganancias_totales })),
   };
 }
 

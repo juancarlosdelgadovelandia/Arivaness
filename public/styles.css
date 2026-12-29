@@ -299,6 +299,17 @@ button.btn:disabled { opacity: 0.5; cursor: default; }
 .cascada .linea.socio { background: #fbf6ec; font-weight: 700; }
 .cascada .linea.negativo .num { color: var(--error); }
 
+.cascada details.exp { border-bottom: 1px solid var(--borde); }
+.cascada details.exp:last-child { border-bottom: none; }
+.cascada details.exp > summary.linea { border-bottom: none; cursor: pointer; list-style: none; }
+.cascada details.exp > summary.linea::marker,
+.cascada details.exp > summary.linea::-webkit-details-marker { display: none; }
+.cascada details.exp > summary.linea span:first-child::after {
+  content: '▸'; display: inline-block; margin-left: 6px; font-size: 10px;
+  color: currentColor; opacity: .6; transition: transform .15s;
+}
+.cascada details.exp[open] > summary.linea span:first-child::after { transform: rotate(90deg); }
+
 /* ---------- Config ---------- */
 .config-item {
   display: flex; align-items: center; gap: 8px;

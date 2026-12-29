@@ -473,41 +473,56 @@ function linea(txt, val, cls = '') {
   return `<div class="linea ${cls}${neg}"><span>${txt}</span><span class="num">${cop(val)}</span></div>`;
 }
 
-function renderCascada(R) {
-  let h = '<div class="cascada">';
-  if (R.por_sede) {
-    h += '<div class="linea sangria" style="opacity:.75"><span>Ganancias por sede:</span><span></span></div>';
-    R.por_sede.forEach((s) => {
-      h += `<div class="linea sangria"><span>${s.sede}</span><span class="num">${cop(s.ganancias)}</span></div>`;
-    });
-  }
-  h += linea('Ingresos totales', R.ingresos.total, 'fuerte');
-  h += `<div class="linea sangria"><span>Dólares totales</span><span class="num">${usd(R.ingresos.usd_total)}</span></div>`;
-  R.ingresos.por_plataforma.forEach((p) => { h += `<div class="linea sangria"><span>${p.nombre}</span><span class="num">${cop(p.monto)}</span></div>`; });
+// Línea con desglose plegable (categoría en vista por sede, sede en la relación
+// general). `signo` ajusta el signo de cada fila del desglose para que cuadre
+// con el signo del valor mostrado en la línea principal (p.ej. gastos en −).
+function lineaExpandible(etiqueta, valorMostrado, detalle, cls = '', signo = 1) {
+  if (!detalle || detalle.length <= 1) return linea(etiqueta, valorMostrado, cls);
+  const neg = Number(valorMostrado) < 0 ? ' negativo' : '';
+  const filas = detalle.map((d) => {
+    const v = signo * d.monto;
+    const negFila = v < 0 ? ' negativo' : '';
+    return `<div class="linea sangria${negFila}"><span>${escapar(d.nombre)}</span><span class="num">${cop(v)}</span></div>`;
+  }).join('');
+  return `<details class="exp">
+    <summary class="linea ${cls}${neg}"><span>${etiqueta}</span><span class="num">${cop(valorMostrado)}</span></summary>
+    ${filas}
+  </details>`;
+}
 
-  h += linea('(−) Nómina Modelos', -R.nomina_modelos);
+function renderCascada(R) {
+  const general = R.sede === 'TODAS';
+  let h = '<div class="cascada">';
+
+  h += lineaExpandible('Ingresos totales', R.ingresos.total, general ? R.ingresos.por_sede : R.ingresos.por_plataforma, 'fuerte');
+  h += `<div class="linea sangria"><span>Dólares totales</span><span class="num">${usd(R.ingresos.usd_total)}</span></div>`;
+
+  h += lineaExpandible('(−) Nómina Modelos', -R.nomina_modelos, general ? R.nomina_modelos_por_sede : null, '', -1);
+
   const LINEA_ETQ = { monitores: 'Monitores', aseo: 'Señoras de Aseo', obreros: 'Obreros', administrativo: 'Personal administrativo' };
   R.nomina_personal.por_linea.forEach((l) => {
-    h += linea(`(−) Nómina ${LINEA_ETQ[l.linea] || l.linea}`, -l.monto);
+    const detalle = general ? l.por_sede : R.nomina_personal.por_subcategoria.filter((x) => x.linea === l.linea);
+    h += lineaExpandible(`(−) Nómina ${LINEA_ETQ[l.linea] || l.linea}`, -l.monto, detalle, '', -1);
   });
-  h += linea('(−) Gastos varios', -R.gastos_varios.total);
-  R.gastos_varios.por_categoria.forEach((c) => { h += `<div class="linea sangria"><span>${c.nombre}</span><span class="num">${cop(c.monto)}</span></div>`; });
-  h += linea('(+) Multas', R.multas);
-  h += linea('(−) Cruce negativos', -R.cruce_negativos);
-  h += linea('Ganancias totales', R.ganancias_totales, 'destacado');
+
+  h += lineaExpandible('(−) Gastos varios', -R.gastos_varios.total, general ? R.gastos_varios.por_sede : R.gastos_varios.por_categoria, '', -1);
+  h += lineaExpandible('(+) Multas', R.multas, general ? R.multas_por_sede : null);
+  h += lineaExpandible('(−) Cruce negativos', -R.cruce_negativos, general ? R.cruce_negativos_por_sede : null, '', -1);
+  h += lineaExpandible('Ganancias totales', R.ganancias_totales, general ? R.ganancias_totales_por_sede : null, 'destacado');
 
   R.socios.forEach((s) => {
-    h += linea(`${s.nombre} · ${s.porcentaje}% de las ganancias`, s.participacion, 'socio');
-    h += linea(`(−) Retiros de ${s.nombre} a cuenta personal`, -s.retiros, 'sangria');
-    h += linea(`= Restante oficial ${s.nombre}`, s.restante, 'fuerte');
+    h += lineaExpandible(`${s.nombre} · ${s.porcentaje}% de las ganancias`, s.participacion, general ? s.participacion_por_sede : null, 'socio');
+    h += lineaExpandible(`(−) Retiros de ${s.nombre} a cuenta personal`, -s.retiros, general ? s.retiros_por_sede : null, 'sangria', -1);
     if (s.asume_inversiones) {
-      h += linea(`(−) Inversión del mes (${s.nombre} la asume)`, -R.inversion.total, 'sangria');
-      h += linea(`= Restante oficial ${s.nombre} tras inversiones`, s.restante_tras_inversiones, 'destacado');
+      h += linea(`= Restante oficial ${s.nombre}`, s.restante, 'fuerte');
+      h += lineaExpandible(`(−) Inversión del mes (${s.nombre} la asume)`, -R.inversion.total, general ? R.inversion.por_sede : R.inversion.por_categoria, 'sangria', -1);
+      h += lineaExpandible(`= Restante oficial ${s.nombre} tras inversiones`, s.restante_tras_inversiones, general ? s.restante_tras_inversiones_por_sede : null, 'destacado');
+    } else {
+      h += lineaExpandible(`= Restante oficial ${s.nombre}`, s.restante, general ? s.restante_tras_inversiones_por_sede : null, 'fuerte');
     }
   });
 
-  h += linea('Inversión del mes (total)', R.inversion.total, 'fuerte');
-  R.inversion.por_categoria.forEach((c) => { h += `<div class="linea sangria"><span>${c.nombre}</span><span class="num">${cop(c.monto)}</span></div>`; });
+  h += lineaExpandible('Inversión del mes (total)', R.inversion.total, general ? R.inversion.por_sede : R.inversion.por_categoria, 'fuerte');
   h += '</div>';
   return h;
 }
