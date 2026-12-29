@@ -152,6 +152,15 @@ if (catalogosVacios) {
 // instalaciones ya sembradas también obtengan esta subcategoría nueva.
 seedCatalogo.run('subcategoria_nomina', 'Personal administrativo', 4, 1, 'administrativo');
 
+// El estudio ya opera las 4 sedes; se activan una sola vez (el dueño puede
+// desactivarlas después desde Configuración sin que esta migración las reviva).
+if (!db.prepare(`SELECT 1 FROM config WHERE clave = 'migracion_sedes_v1'`).get()) {
+  db.prepare(
+    `UPDATE catalogos SET activo = 1 WHERE grupo = 'sede' AND valor IN ('Cajicá', 'Colsubsidio', 'Satelitales')`
+  ).run();
+  db.prepare(`INSERT OR IGNORE INTO config (clave, valor) VALUES ('migracion_sedes_v1', '1')`).run();
+}
+
 const sociosVacios = db.prepare(`SELECT COUNT(*) c FROM socios`).get().c === 0;
 if (sociosVacios) {
   const insSocio = db.prepare(
