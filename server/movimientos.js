@@ -8,6 +8,7 @@ export const router = express.Router();
 const TIPOS = ['ingreso', 'gasto', 'inversion', 'multa', 'retiro_socio'];
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const isFecha = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
+const isPeriodo = (s) => /^\d{4}-\d{2}$/.test(s);
 
 const q = {
   insert: db.prepare(`
@@ -39,7 +40,12 @@ export function normalizarMovimiento(body) {
 
   const fecha = String(b.fecha || '').trim();
   if (!isFecha(fecha)) return { error: 'Fecha inválida (YYYY-MM-DD)' };
-  const periodo = fecha.slice(0, 7);
+  // El periodo (mes del resumen) por defecto es el de la fecha, pero se puede
+  // corregir a mano cuando el corte real del mes no coincide con el calendario
+  // (p.ej. algo fechado el 2 de diciembre que en realidad es de noviembre).
+  const periodoManual = String(b.periodo || '').trim();
+  if (periodoManual && !isPeriodo(periodoManual)) return { error: 'Periodo inválido (YYYY-MM)' };
+  const periodo = periodoManual || fecha.slice(0, 7);
 
   const sede = String(b.sede || 'Centro').trim();
   if (!valorValido('sede', sede)) return { error: `Sede no reconocida: ${sede}` };

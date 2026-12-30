@@ -48,6 +48,7 @@ const S = {
   opciones: null,
   sede: 'Centro',
   trmManualEditada: false,
+  periodoManualEditado: false,
   tipoActual: 'ingreso',
   nominaSub: 'Nómina Modelos',
   editando: null,
@@ -109,6 +110,7 @@ async function entrarApp() {
 
   // Fechas por defecto
   $('m-fecha').value = hoy();
+  $('m-periodo').value = mesActual();
   $('f-periodo').value = mesActual();
   $('r-periodo').value = mesActual();
   $('e-periodo').value = mesActual();
@@ -185,7 +187,11 @@ function configurarRegistrar() {
 
   $('m-usd').addEventListener('input', calcularCOP);
   $('m-trm').addEventListener('input', () => { S.trmManualEditada = true; calcularCOP(); });
-  $('m-fecha').addEventListener('change', () => { if (S.tipoActual === 'ingreso') cargarTRM(); });
+  $('m-fecha').addEventListener('change', () => {
+    if (!S.periodoManualEditado) $('m-periodo').value = $('m-fecha').value.slice(0, 7);
+    if (S.tipoActual === 'ingreso') cargarTRM();
+  });
+  $('m-periodo').addEventListener('input', () => { S.periodoManualEditado = true; });
 
   $('form-mov').addEventListener('submit', guardarMovimiento);
   $('btn-cancelar-edicion').addEventListener('click', resetForm);
@@ -236,6 +242,7 @@ function payloadMovimiento() {
   const base = {
     tipo: t,
     fecha: $('m-fecha').value,
+    periodo: $('m-periodo').value,
     sede: S.sede,
     descripcion: $('m-desc').value.trim(),
   };
@@ -281,6 +288,7 @@ async function guardarMovimiento(e) {
 function resetForm() {
   S.editando = null;
   S.trmManualEditada = false;
+  S.periodoManualEditado = false;
   $('m-id').value = '';
   $('m-usd').value = '';
   $('m-cop').value = '';
@@ -291,6 +299,7 @@ function resetForm() {
   $('m-categoria-inversion').value = '';
   $('m-socio').value = '';
   $('m-fecha').value = hoy();
+  $('m-periodo').value = hoy().slice(0, 7);
   S.nominaSub = 'Nómina Modelos';
   document.querySelectorAll('#seg-nomina-sub button').forEach((x) => x.classList.toggle('activo', x.dataset.nomina === 'Nómina Modelos'));
   $('btn-guardar-mov').textContent = 'Guardar movimiento';
@@ -305,6 +314,8 @@ function editarMovimiento(m) {
   S.tipoActual = esNomina ? 'nomina' : m.tipo;
   document.querySelectorAll('#seg-tipo button').forEach((x) => x.classList.toggle('activo', x.dataset.tipo === S.tipoActual));
   $('m-fecha').value = m.fecha;
+  $('m-periodo').value = m.periodo;
+  S.periodoManualEditado = true;
   $('m-desc').value = m.descripcion || '';
   pintarCamposTipo();
   if (esNomina) {
@@ -395,12 +406,13 @@ function filaMov(m) {
     : m.tipo === 'retiro_socio' ? `Socio: ${m.socio}` : 'Efectivo';
   const cat = m.categoria && m.categoria !== TIPO_ETQ[m.tipo] ? m.categoria : '';
   const sub = [cat, m.subcategoria].filter(Boolean).join(' · ');
+  const periodoDistinto = m.periodo !== m.fecha.slice(0, 7);
   return `<div class="mov ${esNomina ? 'nomina' : m.tipo}">
     <div class="cab">
       <span class="fecha">${m.fecha}</span>
       <span class="monto">${cop(m.monto_cop)}</span>
     </div>
-    <div><span class="badge">${etqTipo}</span> ${sub ? `<span class="badge">${sub}</span>` : ''}</div>
+    <div><span class="badge">${etqTipo}</span> ${sub ? `<span class="badge">${sub}</span>` : ''} ${periodoDistinto ? `<span class="badge">Periodo: ${m.periodo}</span>` : ''}</div>
     ${m.descripcion ? `<div class="desc">${escapar(m.descripcion)}</div>` : ''}
     <div class="meta">${detalle}</div>
     <div class="acciones">

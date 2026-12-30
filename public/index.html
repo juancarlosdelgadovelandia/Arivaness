@@ -67,6 +67,10 @@
               <label for="m-fecha">Fecha</label>
               <input id="m-fecha" type="date" required />
             </div>
+            <div class="campo">
+              <label for="m-periodo">Periodo (mes del resumen)</label>
+              <input id="m-periodo" type="month" required />
+            </div>
             <div class="campo" id="c-plataforma">
               <label for="m-plataforma">Plataforma</label>
               <select id="m-plataforma"></select>
@@ -134,7 +138,9 @@
 
           <div class="pista">
             <strong>Ingresos:</strong> siempre en USD; el COP se calcula con la TRM.<br />
-            <strong>Gastos, inversiones, multas y retiros:</strong> siempre en efectivo, directo en COP.
+            <strong>Gastos, inversiones, multas y retiros:</strong> siempre en efectivo, directo en COP.<br />
+            <strong>Periodo:</strong> por defecto es el mes de la fecha. Cámbialo solo cuando el corte real
+            no coincida con el calendario (ej: algo fechado el 2 de diciembre que en realidad es de noviembre).
           </div>
         </form>
       </section>
