@@ -26,13 +26,20 @@ export function calcularResumen({ periodo = '', sede = 'Centro', desde = '', has
   const rows = clause ? stmt.all(args) : stmt.all();
 
   const sum = (arr) => round2(arr.reduce((a, r) => a + r.monto_cop, 0));
+  // Fila de detalle con fecha, para el desglose de movimientos dentro de cada categoría.
+  const porFecha = (arr) => arr
+    .map((r) => ({ fecha: r.fecha, monto: round2(r.monto_cop), descripcion: r.descripcion || '' }))
+    .sort((a, b) => a.fecha.localeCompare(b.fecha));
   const grupo = (arr, key) => {
     const m = new Map();
     for (const r of arr) {
       const k = r[key] || '(sin clasificar)';
-      m.set(k, round2((m.get(k) || 0) + r.monto_cop));
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push(r);
     }
-    return [...m.entries()].map(([k, v]) => ({ nombre: k, monto: v })).sort((a, b) => b.monto - a.monto);
+    return [...m.entries()]
+      .map(([k, rs]) => ({ nombre: k, monto: sum(rs), movimientos: porFecha(rs) }))
+      .sort((a, b) => b.monto - a.monto);
   };
 
   const ingresos = rows.filter((r) => r.tipo === 'ingreso');
@@ -45,7 +52,9 @@ export function calcularResumen({ periodo = '', sede = 'Centro', desde = '', has
   const ingresos_usd_total = round2(ingresos.reduce((a, r) => a + (r.monto_usd || 0), 0));
   const ingresos_por_plataforma = grupo(ingresos, 'categoria');
 
-  const nomina_modelos = sum(gastos.filter((r) => r.categoria === 'Nómina Modelos'));
+  const nominaModelosRows = gastos.filter((r) => r.categoria === 'Nómina Modelos');
+  const nomina_modelos = sum(nominaModelosRows);
+  const nomina_modelos_detalle = porFecha(nominaModelosRows);
 
   const nominaPersonalRows = gastos.filter((r) => r.categoria === 'Nómina Personal');
   const nomina_personal_por_subcategoria = grupo(nominaPersonalRows, 'subcategoria').map((x) => ({
@@ -67,6 +76,7 @@ export function calcularResumen({ periodo = '', sede = 'Centro', desde = '', has
   const gastos_varios_por_categoria = grupo(gastosVariosRows, 'categoria');
 
   const multas_total = sum(multas);
+  const multas_detalle = porFecha(multas);
   const { cruce_negativos, notas } = ajustePeriodo(periodo, sede);
 
   const ganancias_totales = round2(
@@ -97,6 +107,7 @@ export function calcularResumen({ periodo = '', sede = 'Centro', desde = '', has
       porcentaje: Number(s.porcentaje) || 0,
       participacion,
       retiros: retiros_socio,
+      retiros_detalle: porFecha(retiros.filter((r) => r.socio === s.nombre)),
       restante,
       asume_inversiones,
       restante_tras_inversiones,
@@ -122,6 +133,7 @@ export function calcularResumen({ periodo = '', sede = 'Centro', desde = '', has
       por_plataforma: ingresos_por_plataforma,
     },
     nomina_modelos,
+    nomina_modelos_detalle,
     nomina_personal: {
       total: nomina_personal_total,
       por_subcategoria: nomina_personal_por_subcategoria,
@@ -132,6 +144,7 @@ export function calcularResumen({ periodo = '', sede = 'Centro', desde = '', has
       por_categoria: gastos_varios_por_categoria,
     },
     multas: multas_total,
+    multas_detalle,
     cruce_negativos: Number(cruce_negativos) || 0,
     notas: notas || '',
     ganancias_totales,

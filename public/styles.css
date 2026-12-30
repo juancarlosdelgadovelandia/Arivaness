@@ -309,6 +309,9 @@ button.btn:disabled { opacity: 0.5; cursor: default; }
   color: currentColor; opacity: .6; transition: transform .15s;
 }
 .cascada details.exp[open] > summary.linea span:first-child::after { transform: rotate(90deg); }
+.cascada .linea.sangria2 {
+  padding-left: 44px; color: var(--texto-suave); font-size: 11.5px; opacity: .85;
+}
 
 /* ---------- Config ---------- */
 .config-item {

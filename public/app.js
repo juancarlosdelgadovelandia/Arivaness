@@ -474,17 +474,37 @@ function linea(txt, val, cls = '') {
   return `<div class="linea ${cls}${neg}"><span>${txt}</span><span class="num">${cop(val)}</span></div>`;
 }
 
+// Fila hoja: un movimiento individual, con su fecha (y descripción si tiene).
+function filaMovimiento(m, signo) {
+  const v = signo * m.monto;
+  const negFila = v < 0 ? ' negativo' : '';
+  const etq = m.descripcion ? `${m.fecha} — ${escapar(m.descripcion)}` : m.fecha;
+  return `<div class="linea sangria2${negFila}"><span>${etq}</span><span class="num">${cop(v)}</span></div>`;
+}
+
+// Fila de una categoría/sede dentro de un desglose: si trae sus propios
+// movimientos (fecha a fecha), se renderiza como otro desplegable anidado.
+function filaDetalle(d, signo) {
+  const v = signo * d.monto;
+  const negFila = v < 0 ? ' negativo' : '';
+  if (d.movimientos && d.movimientos.length) {
+    const filas = d.movimientos.map((m) => filaMovimiento(m, signo)).join('');
+    return `<details class="exp">
+      <summary class="linea sangria${negFila}"><span>${escapar(d.nombre)}</span><span class="num">${cop(v)}</span></summary>
+      ${filas}
+    </details>`;
+  }
+  return `<div class="linea sangria${negFila}"><span>${escapar(d.nombre)}</span><span class="num">${cop(v)}</span></div>`;
+}
+
 // Línea con desglose plegable (categoría en vista por sede, sede en la relación
-// general). `signo` ajusta el signo de cada fila del desglose para que cuadre
-// con el signo del valor mostrado en la línea principal (p.ej. gastos en −).
+// general; o directamente movimientos con fecha cuando no hay categoría). `signo`
+// ajusta el signo de cada fila del desglose para que cuadre con el signo del
+// valor mostrado en la línea principal (p.ej. gastos en −).
 function lineaExpandible(etiqueta, valorMostrado, detalle, cls = '', signo = 1) {
   if (!detalle || !detalle.length) return linea(etiqueta, valorMostrado, cls);
   const neg = Number(valorMostrado) < 0 ? ' negativo' : '';
-  const filas = detalle.map((d) => {
-    const v = signo * d.monto;
-    const negFila = v < 0 ? ' negativo' : '';
-    return `<div class="linea sangria${negFila}"><span>${escapar(d.nombre)}</span><span class="num">${cop(v)}</span></div>`;
-  }).join('');
+  const filas = detalle.map((d) => (d.fecha !== undefined ? filaMovimiento(d, signo) : filaDetalle(d, signo))).join('');
   return `<details class="exp">
     <summary class="linea ${cls}${neg}"><span>${etiqueta}</span><span class="num">${cop(valorMostrado)}</span></summary>
     ${filas}
@@ -498,7 +518,7 @@ function renderCascada(R) {
   h += lineaExpandible('Ingresos totales', R.ingresos.total, general ? R.ingresos.por_sede : R.ingresos.por_plataforma, 'fuerte');
   h += `<div class="linea sangria"><span>Dólares totales</span><span class="num">${usd(R.ingresos.usd_total)}</span></div>`;
 
-  h += lineaExpandible('(−) Nómina Modelos', -R.nomina_modelos, general ? R.nomina_modelos_por_sede : null, '', -1);
+  h += lineaExpandible('(−) Nómina Modelos', -R.nomina_modelos, general ? R.nomina_modelos_por_sede : R.nomina_modelos_detalle, '', -1);
 
   const LINEA_ETQ = { monitores: 'Monitores', aseo: 'Señoras de Aseo', obreros: 'Obreros', administrativo: 'Personal administrativo' };
   R.nomina_personal.por_linea.forEach((l) => {
@@ -507,13 +527,13 @@ function renderCascada(R) {
   });
 
   h += lineaExpandible('(−) Gastos varios', -R.gastos_varios.total, general ? R.gastos_varios.por_sede : R.gastos_varios.por_categoria, '', -1);
-  h += lineaExpandible('(+) Multas', R.multas, general ? R.multas_por_sede : null);
+  h += lineaExpandible('(+) Multas', R.multas, general ? R.multas_por_sede : R.multas_detalle);
   h += lineaExpandible('(−) Cruce negativos', -R.cruce_negativos, general ? R.cruce_negativos_por_sede : null, '', -1);
   h += lineaExpandible('Ganancias totales', R.ganancias_totales, general ? R.ganancias_totales_por_sede : null, 'destacado');
 
   R.socios.forEach((s) => {
     h += lineaExpandible(`${s.nombre} · ${s.porcentaje}% de las ganancias`, s.participacion, general ? s.participacion_por_sede : null, 'socio');
-    h += lineaExpandible(`(−) Retiros de ${s.nombre} a cuenta personal`, -s.retiros, general ? s.retiros_por_sede : null, 'sangria', -1);
+    h += lineaExpandible(`(−) Retiros de ${s.nombre} a cuenta personal`, -s.retiros, general ? s.retiros_por_sede : s.retiros_detalle, 'sangria', -1);
     if (s.asume_inversiones) {
       h += linea(`= Restante oficial ${s.nombre}`, s.restante, 'fuerte');
       h += lineaExpandible(`(−) Inversión del mes (${s.nombre} la asume)`, -R.inversion.total, general ? R.inversion.por_sede : R.inversion.por_categoria, 'sangria', -1);
