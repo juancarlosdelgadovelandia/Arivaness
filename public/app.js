@@ -9,15 +9,16 @@ const usd = (n) => 'US$ ' + nfUSD.format(Number(n) || 0);
 const hoy = () => new Date().toISOString().slice(0, 10);
 const mesActual = () => new Date().toISOString().slice(0, 7);
 
-// Mismo cálculo que periodoDesdeFecha() en el servidor: si el corte real del
-// mes no cae el día 1 (configurable en Configuración), una fecha de antes del
-// corte pertenece al periodo del mes anterior.
+// Mismo cálculo que periodoDesdeFecha() en el servidor: el periodo más
+// reciente (configurado en Configuración) cuya fecha de inicio sea anterior o
+// igual a esta fecha. Sin ninguno configurado, cae al mes de calendario.
 function periodoDesdeFecha(fecha) {
-  const corte = Number(S.opciones?.dia_corte_periodo) || 1;
-  const [y, m, d] = fecha.split('-').map(Number);
-  if (d >= corte) return `${y}-${String(m).padStart(2, '0')}`;
-  const anterior = new Date(Date.UTC(y, m - 2, 1));
-  return `${anterior.getUTCFullYear()}-${String(anterior.getUTCMonth() + 1).padStart(2, '0')}`;
+  const lista = S.opciones?.periodo_inicios || [];
+  let mejor = null;
+  for (const p of lista) {
+    if (p.desde <= fecha && (!mejor || p.desde > mejor.desde)) mejor = p;
+  }
+  return mejor ? mejor.periodo : fecha.slice(0, 7);
 }
 
 // Formatea con puntos de miles mientras se escribe (inputs de monto en COP).
@@ -638,17 +639,30 @@ async function cargarConfig() {
   }
   h += `</div><button class="btn dorado chico" id="btn-guardar-socios">Guardar socios</button>`;
 
-  // Corte del periodo
-  h += `<h3 class="sub">Corte del periodo</h3>
+  // Inicio de cada periodo
+  const periodos = await api('/periodo-inicios');
+  h += `<h3 class="sub">Inicio de cada periodo</h3>
     <p style="font-size:12.5px;color:var(--texto-suave);margin-bottom:8px">
-      Día del mes en que empieza un periodo nuevo. Con <strong>1</strong> (normal) los periodos son los meses
-      de calendario. Si el corte real cae a inicios del mes siguiente (ej: el estudio cierra el día 7), pon ese
-      número: todo lo fechado del 1 al 6 contará para el periodo anterior, y desde el 7 para el nuevo. Esto solo
-      cambia el periodo que se propone por defecto al registrar; igual se puede corregir a mano caso por caso.</p>
-    <div class="fila">
-      <div class="campo"><label>Día de corte</label><input type="number" id="corte-dia" min="1" max="28" step="1" value="${S.opciones.dia_corte_periodo || 1}"/></div>
+      El corte de mes a mes no siempre cae el mismo día, así que aquí se declara, periodo a periodo, en qué
+      fecha arranca cada uno (ej: el periodo 2026-12 arranca el 2026-12-09, no necesariamente el día 1). Un
+      movimiento toma por defecto el periodo más reciente cuyo inicio sea igual o anterior a su fecha; sin
+      nada configurado aquí, se usa el mes de calendario. El campo Periodo de Registrar siempre se puede
+      corregir a mano para cualquier excepción puntual.</p>
+    <div id="periodos-cont">`;
+  for (const p of [...periodos].sort((a, b) => b.desde.localeCompare(a.desde))) {
+    h += `<div class="config-item" data-periodo-inicio="${escapar(p.periodo)}">
+      <input type="text" value="${escapar(p.periodo)}" disabled style="flex:1" />
+      <input type="date" value="${escapar(p.desde)}" data-desde style="flex:1" />
+      <button class="btn dorado chico" data-guardar-periodo>Guardar</button>
+      <button class="btn contorno chico" data-borrar-periodo>Eliminar</button>
+    </div>`;
+  }
+  h += `<div class="config-item">
+      <input type="month" id="np-periodo" placeholder="Periodo" style="flex:1" />
+      <input type="date" id="np-desde" placeholder="Empieza el" style="flex:1" />
+      <button class="btn contorno chico" id="btn-agregar-periodo">Agregar</button>
     </div>
-    <button class="btn dorado chico" id="btn-guardar-corte">Guardar corte</button>`;
+  </div>`;
 
   // TRM manual
   h += `<h3 class="sub">TRM manual</h3>
@@ -723,11 +737,36 @@ function bindConfigEventos() {
     } catch (e) { $('import-res').textContent = ''; toast(e.message, 'error'); }
   });
 
-  $('btn-guardar-corte').addEventListener('click', async () => {
+  $('periodos-cont').querySelectorAll('[data-guardar-periodo]').forEach((b) => b.addEventListener('click', async () => {
+    const item = b.closest('[data-periodo-inicio]');
+    const periodo = item.dataset.periodoInicio;
+    const desde = item.querySelector('[data-desde]').value;
+    if (!desde) return toast('Elige una fecha', 'error');
     try {
-      await api('/config/dia-corte-periodo', { method: 'PUT', body: { dia: Number($('corte-dia').value) } });
-      toast('Corte guardado');
+      await api('/periodo-inicios', { method: 'PUT', body: { periodo, desde } });
+      toast('Guardado');
       S.opciones = await api('/opciones');
+      cargarConfig();
+    } catch (e) { toast(e.message, 'error'); }
+  }));
+  $('periodos-cont').querySelectorAll('[data-borrar-periodo]').forEach((b) => b.addEventListener('click', async () => {
+    const periodo = b.closest('[data-periodo-inicio]').dataset.periodoInicio;
+    try {
+      await api('/periodo-inicios/' + periodo, { method: 'DELETE' });
+      toast('Eliminado');
+      S.opciones = await api('/opciones');
+      cargarConfig();
+    } catch (e) { toast(e.message, 'error'); }
+  }));
+  $('btn-agregar-periodo').addEventListener('click', async () => {
+    const periodo = $('np-periodo').value;
+    const desde = $('np-desde').value;
+    if (!periodo || !desde) return toast('Elige periodo y fecha de inicio', 'error');
+    try {
+      await api('/periodo-inicios', { method: 'PUT', body: { periodo, desde } });
+      toast('Agregado');
+      S.opciones = await api('/opciones');
+      cargarConfig();
     } catch (e) { toast(e.message, 'error'); }
   });
 

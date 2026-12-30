@@ -1,7 +1,7 @@
 import express from 'express';
 import db from './db.js';
 import { requireAuth } from './auth.js';
-import { valorValido, listaActiva, sociosActivos, periodoDesdeFecha, diaCortePeriodo } from './catalogos.js';
+import { valorValido, listaActiva, sociosActivos, periodoDesdeFecha, listaPeriodoInicios } from './catalogos.js';
 
 export const router = express.Router();
 
@@ -154,6 +154,6 @@ router.get('/opciones', requireAuth, (req, res) => {
     categoria_inversion: listaActiva('categoria_inversion'),
     sede: listaActiva('sede'),
     socios: sociosActivos(),
-    dia_corte_periodo: diaCortePeriodo(),
+    periodo_inicios: listaPeriodoInicios(),
   });
 });

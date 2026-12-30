@@ -97,6 +97,13 @@ CREATE TABLE IF NOT EXISTS config (
   clave  TEXT PRIMARY KEY,
   valor  TEXT NOT NULL
 );
+
+-- El corte real de mes a mes no cae siempre el mismo día, así que en vez de una
+-- regla fija se declara, mes a mes, la fecha en la que arranca cada periodo.
+CREATE TABLE IF NOT EXISTS periodo_inicios (
+  periodo  TEXT PRIMARY KEY,   -- 'YYYY-MM'
+  desde    TEXT NOT NULL UNIQUE -- 'YYYY-MM-DD'
+);
 `);
 
 // Las instalaciones ya desplegadas tienen ajustes_periodo sin la columna "deuda";
@@ -173,10 +180,6 @@ if (sociosVacios) {
 const setConfig = db.prepare(`INSERT OR IGNORE INTO config (clave, valor) VALUES (?, ?)`);
 setConfig.run('nombre_estudio', 'Arivaness');
 setConfig.run('sede_default', 'Centro');
-// Día del mes en que empieza un periodo nuevo. 1 = meses de calendario normales
-// (por defecto). Si el corte real cae a inicios del mes siguiente (p.ej. el
-// estudio cierra el mes el día 7), se puede configurar aquí desde Configuración.
-setConfig.run('dia_corte_periodo', '1');
 
 export default db;
 export { DB_PATH };

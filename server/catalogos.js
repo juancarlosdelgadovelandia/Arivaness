@@ -31,11 +31,15 @@ const q = {
     WHERE sede = ? AND periodo < ? AND deuda IS NOT NULL
     ORDER BY periodo DESC LIMIT 1
   `),
-  configGet: db.prepare(`SELECT valor FROM config WHERE clave = ?`),
-  configSet: db.prepare(`
-    INSERT INTO config (clave, valor) VALUES (@clave, @valor)
-    ON CONFLICT(clave) DO UPDATE SET valor = @valor
+  periodoInicios: db.prepare(`SELECT periodo, desde FROM periodo_inicios ORDER BY desde`),
+  periodoInicioMasReciente: db.prepare(
+    `SELECT periodo FROM periodo_inicios WHERE desde <= ? ORDER BY desde DESC LIMIT 1`
+  ),
+  periodoInicioUpsert: db.prepare(`
+    INSERT INTO periodo_inicios (periodo, desde) VALUES (@periodo, @desde)
+    ON CONFLICT(periodo) DO UPDATE SET desde = @desde
   `),
+  periodoInicioDel: db.prepare(`DELETE FROM periodo_inicios WHERE periodo = ?`),
 };
 
 const GRUPOS = ['plataforma_ingreso', 'categoria_gasto', 'subcategoria_nomina', 'categoria_inversion', 'sede'];
@@ -66,27 +70,26 @@ export function ajustePeriodo(periodo, sede) {
   return { deuda: null, deuda_anterior: null, cruce_negativos: Number(row?.cruce_negativos) || 0, notas };
 }
 
-// --- Corte del periodo ------------------------------------------------------
-// Día del mes en que empieza un periodo nuevo (1 = meses de calendario). Si el
-// corte real del estudio cae a inicios del mes siguiente (p.ej. el día 7), un
-// movimiento fechado antes de ese día pertenece al periodo del mes anterior.
-export function diaCortePeriodo() {
-  const dia = Number(q.configGet.get('dia_corte_periodo')?.valor) || 1;
-  return Math.min(28, Math.max(1, dia));
+// --- Inicio de cada periodo --------------------------------------------------
+// El corte real de mes a mes no siempre cae el mismo día, así que en vez de
+// una regla fija se declara, mes a mes, la fecha en la que arranca cada
+// periodo (p.ej. "2026-12" arranca el 2026-12-09). Un movimiento pertenece al
+// periodo más reciente cuya fecha de inicio sea anterior o igual a su fecha.
+export function listaPeriodoInicios() {
+  return q.periodoInicios.all();
 }
 
-export function fijarDiaCortePeriodo(dia) {
-  const limpio = Math.min(28, Math.max(1, Number(dia) || 1));
-  q.configSet.run({ clave: 'dia_corte_periodo', valor: String(limpio) });
-  return limpio;
+export function fijarPeriodoInicio(periodo, desde) {
+  q.periodoInicioUpsert.run({ periodo, desde });
+}
+
+export function borrarPeriodoInicio(periodo) {
+  q.periodoInicioDel.run(periodo);
 }
 
 export function periodoDesdeFecha(fecha) {
-  const corte = diaCortePeriodo();
-  const [y, m, d] = fecha.split('-').map(Number);
-  if (d >= corte) return `${y}-${String(m).padStart(2, '0')}`;
-  const anterior = new Date(Date.UTC(y, m - 2, 1));
-  return `${anterior.getUTCFullYear()}-${String(anterior.getUTCMonth() + 1).padStart(2, '0')}`;
+  const row = q.periodoInicioMasReciente.get(fecha);
+  return row ? row.periodo : fecha.slice(0, 7);
 }
 
 // --- Catálogos (listas configurables) --------------------------------------
@@ -174,12 +177,28 @@ router.put('/ajuste', requireAuth, (req, res) => {
   res.json(ajustePeriodo(periodo, sede));
 });
 
-// --- Corte del periodo ------------------------------------------------------
+// --- Inicio de cada periodo --------------------------------------------------
 
-router.put('/config/dia-corte-periodo', requireOwner, (req, res) => {
-  const dia = Number(req.body?.dia);
-  if (!Number.isInteger(dia) || dia < 1 || dia > 28) {
-    return res.status(400).json({ error: 'El día de corte debe ser un número entero entre 1 y 28' });
+router.get('/periodo-inicios', requireAuth, (req, res) => {
+  res.json(listaPeriodoInicios());
+});
+
+router.put('/periodo-inicios', requireOwner, (req, res) => {
+  const periodo = String(req.body?.periodo || '');
+  const desde = String(req.body?.desde || '');
+  if (!/^\d{4}-\d{2}$/.test(periodo)) return res.status(400).json({ error: 'Periodo inválido (YYYY-MM)' });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(desde) || Number.isNaN(Date.parse(desde))) {
+    return res.status(400).json({ error: 'Fecha de inicio inválida (YYYY-MM-DD)' });
   }
-  res.json({ dia_corte_periodo: fijarDiaCortePeriodo(dia) });
+  try {
+    fijarPeriodoInicio(periodo, desde);
+  } catch {
+    return res.status(409).json({ error: 'Ya hay otro periodo que empieza en esa fecha' });
+  }
+  res.json(listaPeriodoInicios());
+});
+
+router.delete('/periodo-inicios/:periodo', requireOwner, (req, res) => {
+  borrarPeriodoInicio(req.params.periodo);
+  res.json(listaPeriodoInicios());
 });
