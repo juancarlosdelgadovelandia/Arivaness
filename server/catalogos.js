@@ -57,6 +57,16 @@ export function subcategoriaCascadeLine(valor) {
   const row = db.prepare(`SELECT meta FROM catalogos WHERE grupo = 'subcategoria_nomina' AND valor = ?`).get(valor);
   return row?.meta || 'monitores';
 }
+// % que la plataforma descuenta del monto en USD reportado (Stripchat 1%, Chaturbate 0.9%, etc).
+export function comisionPlataforma(valor) {
+  const row = db.prepare(`SELECT meta FROM catalogos WHERE grupo = 'plataforma_ingreso' AND valor = ?`).get(valor);
+  return Number(row?.meta) || 0;
+}
+export function plataformasIngresoConComision() {
+  return q.porGrupo.all('plataforma_ingreso')
+    .filter((r) => r.activo)
+    .map((r) => ({ valor: r.valor, comision: Number(r.meta) || 0 }));
+}
 export function ajustePeriodo(periodo, sede) {
   const row = q.ajuste.get(periodo, sede);
   const notas = row?.notas || '';

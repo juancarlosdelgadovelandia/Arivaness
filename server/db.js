@@ -129,8 +129,9 @@ function seedGrupo(grupo, valores) {
 const catalogosVacios = db.prepare(`SELECT COUNT(*) c FROM catalogos`).get().c === 0;
 if (catalogosVacios) {
   // Todas las plataformas que aparecen en el Excel real del estudio.
+  // meta = % de comisión que la plataforma descuenta del monto reportado.
   seedGrupo('plataforma_ingreso', [
-    ['Stripchat'], ['Chaturbate'], ['MyFreeCams'],
+    ['Stripchat', 1, '1'], ['Chaturbate', 1, '0.9'], ['MyFreeCams'],
     ['CAM4'], ['Amateur'], ['CamSoda'], ['Streamate'],
   ]);
   seedGrupo('categoria_gasto', [
@@ -166,6 +167,14 @@ if (!db.prepare(`SELECT 1 FROM config WHERE clave = 'migracion_sedes_v1'`).get()
     `UPDATE catalogos SET activo = 1 WHERE grupo = 'sede' AND valor IN ('Cajicá', 'Colsubsidio', 'Satelitales')`
   ).run();
   db.prepare(`INSERT OR IGNORE INTO config (clave, valor) VALUES ('migracion_sedes_v1', '1')`).run();
+}
+
+// Comisión que cada plataforma descuenta del monto en USD reportado (se puede
+// ajustar después desde Configuración; esto solo fija el valor inicial).
+if (!db.prepare(`SELECT 1 FROM config WHERE clave = 'migracion_comision_plataformas_v1'`).get()) {
+  db.prepare(`UPDATE catalogos SET meta = '1' WHERE grupo = 'plataforma_ingreso' AND valor = 'Stripchat'`).run();
+  db.prepare(`UPDATE catalogos SET meta = '0.9' WHERE grupo = 'plataforma_ingreso' AND valor = 'Chaturbate'`).run();
+  db.prepare(`INSERT OR IGNORE INTO config (clave, valor) VALUES ('migracion_comision_plataformas_v1', '1')`).run();
 }
 
 const sociosVacios = db.prepare(`SELECT COUNT(*) c FROM socios`).get().c === 0;

@@ -1,7 +1,7 @@
 import express from 'express';
 import db from './db.js';
 import { requireAuth } from './auth.js';
-import { valorValido, listaActiva, sociosActivos, periodoDesdeFecha, listaPeriodoInicios } from './catalogos.js';
+import { valorValido, listaActiva, sociosActivos, periodoDesdeFecha, listaPeriodoInicios, comisionPlataforma, plataformasIngresoConComision } from './catalogos.js';
 
 export const router = express.Router();
 
@@ -64,7 +64,10 @@ export function normalizarMovimiento(body) {
     trm = Number(b.trm);
     if (!(monto_usd > 0)) return { error: 'El monto en USD debe ser mayor a 0' };
     if (!(trm > 0)) return { error: 'La TRM debe ser mayor a 0' };
-    monto_cop = round2(monto_usd * trm);
+    // monto_usd es el bruto reportado por la plataforma; monto_cop ya descuenta
+    // su comisión, porque es la cifra que cuenta para Ingresos/Ganancias.
+    const comision = comisionPlataforma(categoria);
+    monto_cop = round2(monto_usd * (1 - comision / 100) * trm);
     subcategoria = '';
     socio = '';
   } else if (tipo === 'gasto') {
@@ -155,5 +158,6 @@ router.get('/opciones', requireAuth, (req, res) => {
     sede: listaActiva('sede'),
     socios: sociosActivos(),
     periodo_inicios: listaPeriodoInicios(),
+    plataforma_ingreso_comision: plataformasIngresoConComision(),
   });
 });

@@ -198,6 +198,7 @@ function configurarRegistrar() {
   });
 
   $('m-usd').addEventListener('input', calcularCOP);
+  $('m-plataforma').addEventListener('change', calcularCOP);
   $('m-trm').addEventListener('input', () => { S.trmManualEditada = true; calcularCOP(); });
   $('m-fecha').addEventListener('change', () => {
     if (!S.periodoManualEditado) $('m-periodo').value = periodoDesdeFecha($('m-fecha').value);
@@ -244,9 +245,26 @@ async function cargarTRM() {
   calcularCOP();
 }
 
+function comisionDe(plataforma) {
+  return (S.opciones?.plataforma_ingreso_comision || []).find((p) => p.valor === plataforma)?.comision || 0;
+}
+
 function calcularCOP() {
-  const v = (Number($('m-usd').value) || 0) * (Number($('m-trm').value) || 0);
-  $('m-cop-calc').value = v > 0 ? cop(v) : '';
+  const montoUsd = Number($('m-usd').value) || 0;
+  const trm = Number($('m-trm').value) || 0;
+  const plataforma = $('m-plataforma').value;
+  const comision = comisionDe(plataforma);
+  const comisionUsd = montoUsd * comision / 100;
+  const netoUsd = montoUsd - comisionUsd;
+  $('m-cop-calc').value = netoUsd > 0 ? cop(netoUsd * trm) : '';
+
+  const info = $('comision-info');
+  if (montoUsd > 0 && comision > 0) {
+    info.textContent = `Comisión ${plataforma} (${comision}%): ${usd(comisionUsd)} · Queda: ${usd(netoUsd)}`;
+    info.classList.remove('oculto');
+  } else {
+    info.classList.add('oculto');
+  }
 }
 
 function payloadMovimiento() {
@@ -305,6 +323,7 @@ function resetForm() {
   $('m-usd').value = '';
   $('m-cop').value = '';
   $('m-cop-calc').value = '';
+  $('comision-info').classList.add('oculto');
   $('m-desc').value = '';
   $('m-plataforma').value = '';
   $('m-categoria-gasto').value = '';
@@ -413,9 +432,15 @@ const TIPO_ETQ = { ingreso: 'Ingreso', gasto: 'Gasto', inversion: 'Inversión', 
 function filaMov(m) {
   const esNomina = m.tipo === 'gasto' && (m.categoria === 'Nómina Modelos' || m.categoria === 'Nómina Personal');
   const etqTipo = esNomina ? 'Nómina' : TIPO_ETQ[m.tipo];
-  const detalle = m.tipo === 'ingreso'
-    ? `${usd(m.monto_usd)} × TRM ${nfCOP.format(m.trm)}`
-    : m.tipo === 'retiro_socio' ? `Socio: ${m.socio}` : 'Efectivo';
+  let detalle;
+  if (m.tipo === 'ingreso') {
+    const comisionUsd = m.trm > 0 ? Math.max(0, m.monto_usd - m.monto_cop / m.trm) : 0;
+    const comisionPct = m.monto_usd > 0 ? Math.round((comisionUsd / m.monto_usd) * 1000) / 10 : 0;
+    detalle = `${usd(m.monto_usd)} × TRM ${nfCOP.format(m.trm)}`
+      + (comisionPct > 0 ? ` (− ${comisionPct}% comisión ${m.categoria}: ${usd(comisionUsd)})` : '');
+  } else {
+    detalle = m.tipo === 'retiro_socio' ? `Socio: ${m.socio}` : 'Efectivo';
+  }
   const cat = m.categoria && m.categoria !== TIPO_ETQ[m.tipo] ? m.categoria : '';
   const sub = [cat, m.subcategoria].filter(Boolean).join(' · ');
   const periodoDistinto = m.periodo !== periodoDesdeFecha(m.fecha);
@@ -610,7 +635,10 @@ async function cargarConfig() {
       const metaSel = grupo === 'subcategoria_nomina'
         ? `<select data-meta title="Línea en la cascada">
              ${['monitores', 'aseo', 'obreros', 'administrativo'].map((x) => `<option value="${x}" ${item.meta === x ? 'selected' : ''}>${x}</option>`).join('')}
-           </select>` : '';
+           </select>`
+        : grupo === 'plataforma_ingreso'
+        ? `<input type="number" data-meta step="0.1" min="0" max="100" value="${item.meta || 0}" title="% de comisión que descuenta" style="width:70px" />`
+        : '';
       h += `<div class="config-item ${item.activo ? '' : 'inactivo'}">
         <input type="text" value="${escapar(item.valor)}" data-valor data-original="${escapar(item.valor)}" />
         ${metaSel}
