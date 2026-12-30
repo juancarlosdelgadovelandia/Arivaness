@@ -150,7 +150,7 @@ function refrescarVistaActual() {
 
 async function menuCuenta() {
   const op = prompt(
-    `Sesión: ${S.me.nombre || S.me.username} (${S.me.rol})\n\n` +
+    `Sesión: ${S.me.nombre || S.me.username} (Gerencia)\n\n` +
     `1 = Cambiar mi contraseña\n2 = Cerrar sesión\n\nEscribe 1 o 2:`
   );
   if (op === '1') {
@@ -785,7 +785,7 @@ async function cargarUsuarios() {
     <table class="tabla-mini">
       <tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th></th></tr>
       ${us.map((u) => `<tr>
-        <td>${escapar(u.username)}</td><td>${escapar(u.nombre)}</td><td>${u.rol}</td>
+        <td>${escapar(u.username)}</td><td>${escapar(u.nombre)}</td><td>Gerencia</td>
         <td><button class="btn contorno chico" data-pass="${u.id}">Clave</button></td>
       </tr>`).join('')}
     </table>
