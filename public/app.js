@@ -200,7 +200,7 @@ function pintarCamposTipo() {
   const show = (id, cond) => $(id).classList.toggle('oculto', !cond);
   show('c-plataforma', t === 'ingreso');
   show('c-categoria-gasto', false);
-  show('c-categoria-inversion', t === 'inversion');
+  show('c-categoria-inversion', false);
   show('c-socio', t === 'retiro_socio');
   show('c-nomina-sub', t === 'nomina');
   show('c-subcategoria', t === 'nomina' && S.nominaSub === 'Nómina Personal');

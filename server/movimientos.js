@@ -74,7 +74,7 @@ export function normalizarMovimiento(body) {
     monto_cop = round2(monto_cop);
     socio = '';
   } else if (tipo === 'inversion') {
-    if (!valorValido('categoria_inversion', categoria)) return { error: 'Categoría de inversión inválida' };
+    if (categoria && !valorValido('categoria_inversion', categoria)) return { error: 'Categoría de inversión inválida' };
     monto_cop = round2(Number(b.monto_cop));
     if (!(monto_cop > 0)) return { error: 'El monto en COP debe ser mayor a 0' };
     subcategoria = '';
