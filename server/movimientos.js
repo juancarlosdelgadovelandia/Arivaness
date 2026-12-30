@@ -1,7 +1,7 @@
 import express from 'express';
 import db from './db.js';
 import { requireAuth } from './auth.js';
-import { valorValido, listaActiva, sociosActivos } from './catalogos.js';
+import { valorValido, listaActiva, sociosActivos, periodoDesdeFecha, diaCortePeriodo } from './catalogos.js';
 
 export const router = express.Router();
 
@@ -45,7 +45,7 @@ export function normalizarMovimiento(body) {
   // (p.ej. algo fechado el 2 de diciembre que en realidad es de noviembre).
   const periodoManual = String(b.periodo || '').trim();
   if (periodoManual && !isPeriodo(periodoManual)) return { error: 'Periodo inválido (YYYY-MM)' };
-  const periodo = periodoManual || fecha.slice(0, 7);
+  const periodo = periodoManual || periodoDesdeFecha(fecha);
 
   const sede = String(b.sede || 'Centro').trim();
   if (!valorValido('sede', sede)) return { error: `Sede no reconocida: ${sede}` };
@@ -154,5 +154,6 @@ router.get('/opciones', requireAuth, (req, res) => {
     categoria_inversion: listaActiva('categoria_inversion'),
     sede: listaActiva('sede'),
     socios: sociosActivos(),
+    dia_corte_periodo: diaCortePeriodo(),
   });
 });

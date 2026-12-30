@@ -173,6 +173,10 @@ if (sociosVacios) {
 const setConfig = db.prepare(`INSERT OR IGNORE INTO config (clave, valor) VALUES (?, ?)`);
 setConfig.run('nombre_estudio', 'Arivaness');
 setConfig.run('sede_default', 'Centro');
+// Día del mes en que empieza un periodo nuevo. 1 = meses de calendario normales
+// (por defecto). Si el corte real cae a inicios del mes siguiente (p.ej. el
+// estudio cierra el mes el día 7), se puede configurar aquí desde Configuración.
+setConfig.run('dia_corte_periodo', '1');
 
 export default db;
 export { DB_PATH };

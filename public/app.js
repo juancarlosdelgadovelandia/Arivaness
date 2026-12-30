@@ -9,6 +9,17 @@ const usd = (n) => 'US$ ' + nfUSD.format(Number(n) || 0);
 const hoy = () => new Date().toISOString().slice(0, 10);
 const mesActual = () => new Date().toISOString().slice(0, 7);
 
+// Mismo cálculo que periodoDesdeFecha() en el servidor: si el corte real del
+// mes no cae el día 1 (configurable en Configuración), una fecha de antes del
+// corte pertenece al periodo del mes anterior.
+function periodoDesdeFecha(fecha) {
+  const corte = Number(S.opciones?.dia_corte_periodo) || 1;
+  const [y, m, d] = fecha.split('-').map(Number);
+  if (d >= corte) return `${y}-${String(m).padStart(2, '0')}`;
+  const anterior = new Date(Date.UTC(y, m - 2, 1));
+  return `${anterior.getUTCFullYear()}-${String(anterior.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
 // Formatea con puntos de miles mientras se escribe (inputs de monto en COP).
 function habilitarMilesEnVivo(id) {
   $(id).addEventListener('input', () => {
@@ -110,7 +121,7 @@ async function entrarApp() {
 
   // Fechas por defecto
   $('m-fecha').value = hoy();
-  $('m-periodo').value = mesActual();
+  $('m-periodo').value = periodoDesdeFecha(hoy());
   $('f-periodo').value = mesActual();
   $('r-periodo').value = mesActual();
   $('e-periodo').value = mesActual();
@@ -188,7 +199,7 @@ function configurarRegistrar() {
   $('m-usd').addEventListener('input', calcularCOP);
   $('m-trm').addEventListener('input', () => { S.trmManualEditada = true; calcularCOP(); });
   $('m-fecha').addEventListener('change', () => {
-    if (!S.periodoManualEditado) $('m-periodo').value = $('m-fecha').value.slice(0, 7);
+    if (!S.periodoManualEditado) $('m-periodo').value = periodoDesdeFecha($('m-fecha').value);
     if (S.tipoActual === 'ingreso') cargarTRM();
   });
   $('m-periodo').addEventListener('input', () => { S.periodoManualEditado = true; });
@@ -299,7 +310,7 @@ function resetForm() {
   $('m-categoria-inversion').value = '';
   $('m-socio').value = '';
   $('m-fecha').value = hoy();
-  $('m-periodo').value = hoy().slice(0, 7);
+  $('m-periodo').value = periodoDesdeFecha(hoy());
   S.nominaSub = 'Nómina Modelos';
   document.querySelectorAll('#seg-nomina-sub button').forEach((x) => x.classList.toggle('activo', x.dataset.nomina === 'Nómina Modelos'));
   $('btn-guardar-mov').textContent = 'Guardar movimiento';
@@ -406,7 +417,7 @@ function filaMov(m) {
     : m.tipo === 'retiro_socio' ? `Socio: ${m.socio}` : 'Efectivo';
   const cat = m.categoria && m.categoria !== TIPO_ETQ[m.tipo] ? m.categoria : '';
   const sub = [cat, m.subcategoria].filter(Boolean).join(' · ');
-  const periodoDistinto = m.periodo !== m.fecha.slice(0, 7);
+  const periodoDistinto = m.periodo !== periodoDesdeFecha(m.fecha);
   return `<div class="mov ${esNomina ? 'nomina' : m.tipo}">
     <div class="cab">
       <span class="fecha">${m.fecha}</span>
@@ -627,6 +638,18 @@ async function cargarConfig() {
   }
   h += `</div><button class="btn dorado chico" id="btn-guardar-socios">Guardar socios</button>`;
 
+  // Corte del periodo
+  h += `<h3 class="sub">Corte del periodo</h3>
+    <p style="font-size:12.5px;color:var(--texto-suave);margin-bottom:8px">
+      Día del mes en que empieza un periodo nuevo. Con <strong>1</strong> (normal) los periodos son los meses
+      de calendario. Si el corte real cae a inicios del mes siguiente (ej: el estudio cierra el día 7), pon ese
+      número: todo lo fechado del 1 al 6 contará para el periodo anterior, y desde el 7 para el nuevo. Esto solo
+      cambia el periodo que se propone por defecto al registrar; igual se puede corregir a mano caso por caso.</p>
+    <div class="fila">
+      <div class="campo"><label>Día de corte</label><input type="number" id="corte-dia" min="1" max="28" step="1" value="${S.opciones.dia_corte_periodo || 1}"/></div>
+    </div>
+    <button class="btn dorado chico" id="btn-guardar-corte">Guardar corte</button>`;
+
   // TRM manual
   h += `<h3 class="sub">TRM manual</h3>
     <div class="fila">
@@ -698,6 +721,14 @@ function bindConfigEventos() {
         (r.revisar.length ? `<br>Revisar manualmente:<br>· ${r.revisar.map(escapar).join('<br>· ')}` : '');
       toast('Importación completa');
     } catch (e) { $('import-res').textContent = ''; toast(e.message, 'error'); }
+  });
+
+  $('btn-guardar-corte').addEventListener('click', async () => {
+    try {
+      await api('/config/dia-corte-periodo', { method: 'PUT', body: { dia: Number($('corte-dia').value) } });
+      toast('Corte guardado');
+      S.opciones = await api('/opciones');
+    } catch (e) { toast(e.message, 'error'); }
   });
 
   $('btn-trm-manual').addEventListener('click', async () => {

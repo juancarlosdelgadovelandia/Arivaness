@@ -31,6 +31,11 @@ const q = {
     WHERE sede = ? AND periodo < ? AND deuda IS NOT NULL
     ORDER BY periodo DESC LIMIT 1
   `),
+  configGet: db.prepare(`SELECT valor FROM config WHERE clave = ?`),
+  configSet: db.prepare(`
+    INSERT INTO config (clave, valor) VALUES (@clave, @valor)
+    ON CONFLICT(clave) DO UPDATE SET valor = @valor
+  `),
 };
 
 const GRUPOS = ['plataforma_ingreso', 'categoria_gasto', 'subcategoria_nomina', 'categoria_inversion', 'sede'];
@@ -59,6 +64,29 @@ export function ajustePeriodo(periodo, sede) {
   }
   // Compatibilidad con ajustes antiguos cargados a mano antes de que existiera "deuda".
   return { deuda: null, deuda_anterior: null, cruce_negativos: Number(row?.cruce_negativos) || 0, notas };
+}
+
+// --- Corte del periodo ------------------------------------------------------
+// Día del mes en que empieza un periodo nuevo (1 = meses de calendario). Si el
+// corte real del estudio cae a inicios del mes siguiente (p.ej. el día 7), un
+// movimiento fechado antes de ese día pertenece al periodo del mes anterior.
+export function diaCortePeriodo() {
+  const dia = Number(q.configGet.get('dia_corte_periodo')?.valor) || 1;
+  return Math.min(28, Math.max(1, dia));
+}
+
+export function fijarDiaCortePeriodo(dia) {
+  const limpio = Math.min(28, Math.max(1, Number(dia) || 1));
+  q.configSet.run({ clave: 'dia_corte_periodo', valor: String(limpio) });
+  return limpio;
+}
+
+export function periodoDesdeFecha(fecha) {
+  const corte = diaCortePeriodo();
+  const [y, m, d] = fecha.split('-').map(Number);
+  if (d >= corte) return `${y}-${String(m).padStart(2, '0')}`;
+  const anterior = new Date(Date.UTC(y, m - 2, 1));
+  return `${anterior.getUTCFullYear()}-${String(anterior.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
 // --- Catálogos (listas configurables) --------------------------------------
@@ -144,4 +172,14 @@ router.put('/ajuste', requireAuth, (req, res) => {
     notas: String(req.body?.notas || ''),
   });
   res.json(ajustePeriodo(periodo, sede));
+});
+
+// --- Corte del periodo ------------------------------------------------------
+
+router.put('/config/dia-corte-periodo', requireOwner, (req, res) => {
+  const dia = Number(req.body?.dia);
+  if (!Number.isInteger(dia) || dia < 1 || dia > 28) {
+    return res.status(400).json({ error: 'El día de corte debe ser un número entero entre 1 y 28' });
+  }
+  res.json({ dia_corte_periodo: fijarDiaCortePeriodo(dia) });
 });
