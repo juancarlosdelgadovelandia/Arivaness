@@ -2,7 +2,7 @@ import express from 'express';
 import ExcelJS from 'exceljs';
 import db from './db.js';
 import { requireAuth } from './auth.js';
-import { calcularResumen } from './resumen.js';
+import { calcularResumen, calcularResumenGeneral } from './resumen.js';
 
 export const router = express.Router();
 
@@ -47,7 +47,7 @@ function hojaIngresos(wb, rows, meta) {
   const ws = wb.addWorksheet('Ingresos', { views: [{ state: 'frozen', ySplit: 1 }] });
   ws.columns = [
     { width: 16 }, { width: 14 }, { width: 20 }, { width: 18 },
-    { width: 4 }, { width: 20 }, { width: 18 },
+    { width: 4 }, { width: 20 }, { width: 18 }, { width: 16 },
   ];
 
   const cab = ws.addRow([`INGRESOS · ${meta.sedeNombre} · ${meta.periodoTexto}`]);
@@ -66,11 +66,13 @@ function hojaIngresos(wb, rows, meta) {
     if (!propias.length) continue;
 
     bloqueTitulo(ws, plat.toUpperCase());
-    filaHeader(ws, ['PERIODO', 'DÓLARES', 'LIQUIDACIÓN DE DÓLAR', 'PESOS']);
+    filaHeader(ws, meta.general
+      ? ['PERIODO', 'DÓLARES', 'LIQUIDACIÓN DE DÓLAR', 'PESOS', '', 'SEDE']
+      : ['PERIODO', 'DÓLARES', 'LIQUIDACIÓN DE DÓLAR', 'PESOS']);
 
     const primera = ws.rowCount + 1;
     for (const r of propias) {
-      const row = ws.addRow([r.fecha, r.monto_usd || 0, r.trm || 0, null]);
+      const row = ws.addRow(meta.general ? [r.fecha, r.monto_usd || 0, r.trm || 0, null, null, r.sede] : [r.fecha, r.monto_usd || 0, r.trm || 0, null]);
       row.getCell(2).numFmt = USD;
       row.getCell(3).numFmt = COP;
       row.getCell(4).value = { formula: `B${row.number}*C${row.number}` };
@@ -107,20 +109,26 @@ function hojaIngresos(wb, rows, meta) {
 // ---------------------------------------------------------------------------
 function hojaLista(wb, nombre, rows, meta, tituloTotal) {
   const ws = wb.addWorksheet(nombre, { views: [{ state: 'frozen', ySplit: 1 }] });
-  ws.columns = [{ width: 13 }, { width: 20 }, { width: 18 }, { width: 40 }, { width: 16 }];
+  ws.columns = meta.general
+    ? [{ width: 13 }, { width: 20 }, { width: 18 }, { width: 40 }, { width: 16 }, { width: 16 }]
+    : [{ width: 13 }, { width: 20 }, { width: 18 }, { width: 40 }, { width: 16 }];
 
   const cab = ws.addRow([`${nombre.toUpperCase()} · ${meta.sedeNombre} · ${meta.periodoTexto}`]);
   ws.mergeCells(cab.number, 1, cab.number, 5);
   cab.getCell(1).font = { name: 'Georgia', bold: true, size: 14, color: { argb: VINO } };
   ws.addRow([]);
 
-  filaHeader(ws, ['FECHA', 'CATEGORÍA', 'SUBCATEGORÍA', 'DESCRIPCIÓN', 'MONTO COP']);
+  filaHeader(ws, meta.general
+    ? ['FECHA', 'CATEGORÍA', 'SUBCATEGORÍA', 'DESCRIPCIÓN', 'MONTO COP', 'SEDE']
+    : ['FECHA', 'CATEGORÍA', 'SUBCATEGORÍA', 'DESCRIPCIÓN', 'MONTO COP']);
   const primera = ws.rowCount + 1;
   rows
     .slice()
     .sort((a, b) => a.fecha.localeCompare(b.fecha))
     .forEach((r) => {
-      const row = ws.addRow([r.fecha, r.categoria, r.subcategoria || '', r.descripcion || '', r.monto_cop]);
+      const fila = [r.fecha, r.categoria, r.subcategoria || '', r.descripcion || '', r.monto_cop];
+      if (meta.general) fila.push(r.sede);
+      const row = ws.addRow(fila);
       row.getCell(5).numFmt = COP;
     });
   const ultima = Math.max(ws.rowCount, primera - 1);
@@ -146,13 +154,19 @@ function hojaLista(wb, nombre, rows, meta, tituloTotal) {
 // ---------------------------------------------------------------------------
 function hojaMultasRetiros(wb, multas, retiros, meta) {
   const ws = wb.addWorksheet('Multas y Retiros');
-  ws.columns = [{ width: 13 }, { width: 22 }, { width: 40 }, { width: 16 }];
+  ws.columns = meta.general
+    ? [{ width: 13 }, { width: 22 }, { width: 40 }, { width: 16 }, { width: 16 }]
+    : [{ width: 13 }, { width: 22 }, { width: 40 }, { width: 16 }];
 
   bloqueTitulo(ws, `MULTAS · ${meta.periodoTexto}`, 4);
-  filaHeader(ws, ['FECHA', 'CONCEPTO', 'DESCRIPCIÓN', 'MONTO COP']);
+  filaHeader(ws, meta.general
+    ? ['FECHA', 'CONCEPTO', 'DESCRIPCIÓN', 'MONTO COP', 'SEDE']
+    : ['FECHA', 'CONCEPTO', 'DESCRIPCIÓN', 'MONTO COP']);
   let p = ws.rowCount + 1;
   multas.sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach((r) => {
-    const row = ws.addRow([r.fecha, r.categoria, r.descripcion || '', r.monto_cop]);
+    const fila = [r.fecha, r.categoria, r.descripcion || '', r.monto_cop];
+    if (meta.general) fila.push(r.sede);
+    const row = ws.addRow(fila);
     row.getCell(4).numFmt = COP;
   });
   let u = Math.max(ws.rowCount, p - 1);
@@ -162,10 +176,14 @@ function hojaMultasRetiros(wb, multas, retiros, meta) {
   ws.addRow([]); ws.addRow([]);
 
   bloqueTitulo(ws, `RETIROS DE SOCIOS A CUENTA PERSONAL · ${meta.periodoTexto}`, 4);
-  filaHeader(ws, ['FECHA', 'SOCIO', 'DESCRIPCIÓN', 'MONTO COP']);
+  filaHeader(ws, meta.general
+    ? ['FECHA', 'SOCIO', 'DESCRIPCIÓN', 'MONTO COP', 'SEDE']
+    : ['FECHA', 'SOCIO', 'DESCRIPCIÓN', 'MONTO COP']);
   p = ws.rowCount + 1;
   retiros.sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach((r) => {
-    const row = ws.addRow([r.fecha, r.socio, r.descripcion || '', r.monto_cop]);
+    const fila = [r.fecha, r.socio, r.descripcion || '', r.monto_cop];
+    if (meta.general) fila.push(r.sede);
+    const row = ws.addRow(fila);
     row.getCell(4).numFmt = COP;
   });
   u = Math.max(ws.rowCount, p - 1);
@@ -218,7 +236,7 @@ function hojaResumen(wb, R, meta) {
   const nmRow = linea('(−) Nómina Modelos', R.nomina_modelos);
   const npRows = [];
   for (const l of R.nomina_personal.por_linea) {
-    const nombre = l.linea === 'monitores' ? 'Monitores' : l.linea === 'aseo' ? 'Señoras de Aseo' : 'Obreros';
+    const nombre = { monitores: 'Monitores', aseo: 'Señoras de Aseo', obreros: 'Obreros', administrativo: 'Personal administrativo' }[l.linea] || l.linea;
     npRows.push(linea(`(−) Nómina ${nombre}`, l.monto));
   }
   const gvRow = linea('(−) Gastos varios', R.gastos_varios.total);
@@ -289,13 +307,17 @@ router.get('/export.xlsx', requireAuth, async (req, res) => {
   if (!periodo && !(desde && hasta)) {
     return res.status(400).json({ error: 'Indica periodo (YYYY-MM) o desde+hasta' });
   }
+  const general = sede === 'TODAS';
+  if (general && !periodo) {
+    return res.status(400).json({ error: 'Para exportar la relación general, indica el periodo (YYYY-MM)' });
+  }
 
   const where = [];
   const args = {};
   if (periodo) { where.push('periodo = @periodo'); args.periodo = periodo; }
   if (desde) { where.push('fecha >= @desde'); args.desde = desde; }
   if (hasta) { where.push('fecha <= @hasta'); args.hasta = hasta; }
-  if (sede && sede !== 'TODAS') { where.push('sede = @sede'); args.sede = sede; }
+  if (sede && !general) { where.push('sede = @sede'); args.sede = sede; }
   const rowsStmt = db.prepare(
     `SELECT * FROM movimientos ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY fecha`
   );
@@ -304,8 +326,9 @@ router.get('/export.xlsx', requireAuth, async (req, res) => {
   const meta = {
     sedeNombre,
     periodoTexto: periodo || `${desde} a ${hasta}`,
+    general,
   };
-  const R = calcularResumen({ periodo, sede, desde, hasta });
+  const R = general ? calcularResumenGeneral(periodo) : calcularResumen({ periodo, sede, desde, hasta });
 
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Arivaness App';

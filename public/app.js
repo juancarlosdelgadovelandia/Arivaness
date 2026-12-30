@@ -97,10 +97,8 @@ async function entrarApp() {
   selSede.value = S.sede;
   selSede.addEventListener('change', () => {
     S.sede = selSede.value;
-    $('e-sede-nombre').value = S.sede;
     refrescarVistaActual();
   });
-  $('e-sede-nombre').value = S.sede;
 
   // Navegación
   $('tabs').addEventListener('click', (e) => {
@@ -550,13 +548,19 @@ function renderCascada(R) {
 
 /* ============================ EXPORTAR ============================ */
 function bindExportar() {
+  const selE = $('e-sede');
+  selE.innerHTML = S.opciones.sede.map((s) => `<option>${s}</option>`).join('')
+    + '<option value="GENERAL">General (las 4 sedes)</option>';
+  selE.value = S.sede;
+
   $('btn-descargar').addEventListener('click', () => {
     const periodo = $('e-periodo').value;
     if (!periodo) return toast('Elige un periodo', 'error');
+    const general = selE.value === 'GENERAL';
     const params = new URLSearchParams({
       periodo,
-      sede: S.sede,
-      sede_nombre: $('e-sede-nombre').value || S.sede,
+      sede: general ? 'TODAS' : selE.value,
+      sede_nombre: general ? 'General' : selE.value,
     });
     window.location.href = '/api/export.xlsx?' + params;
   });
